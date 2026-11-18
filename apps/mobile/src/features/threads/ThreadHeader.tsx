@@ -4,7 +4,9 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import { EnvironmentId } from "@t3tools/contracts";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
+import { useRunOnPhone } from "./useRunOnPhone";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
   threadTerminalMenu,
@@ -19,6 +21,7 @@ export function ThreadHeader(props: {
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
+  readonly threadCwd?: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
 }) {
@@ -26,7 +29,30 @@ export function ThreadHeader(props: {
   const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
-  const terminalMenu = threadTerminalMenu(props.gitControls);
+  const runOnPhone = useRunOnPhone(
+    props.gitControls.environmentId
+      ? EnvironmentId.make(String(props.gitControls.environmentId))
+      : null,
+    props.threadCwd ?? null,
+  );
+  const baseTerminalMenu = threadTerminalMenu(props.gitControls);
+  const terminalMenu: AppBarMenu | null =
+    baseTerminalMenu === null || props.draft
+      ? baseTerminalMenu
+      : {
+          ...baseTerminalMenu,
+          items: [
+            ...baseTerminalMenu.items,
+            {
+              id: "run-on-phone",
+              title: "Run on this phone",
+              icon: "iphone",
+              subtitle: "Live from Metro, or as a native build",
+              disabled: !props.gitControls.canOperateTerminal,
+              onPress: () => void runOnPhone(),
+            },
+          ],
+        };
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [

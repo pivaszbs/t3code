@@ -76,6 +76,26 @@ export function createPreviewEnvironmentAtoms<R, E>(
       label: "environment-data:preview:stop-local-server",
       tag: WS_METHODS.previewStopLocalServer,
     }),
+    phoneRunList: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:phone-run-list",
+      tag: WS_METHODS.phoneRunList,
+    }),
+    phoneRunOpen: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:phone-run-open",
+      tag: WS_METHODS.phoneRunOpen,
+    }),
+    phoneRunClose: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:phone-run-close",
+      tag: WS_METHODS.phoneRunClose,
+    }),
+    phoneRunBuild: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:phone-run-build",
+      tag: WS_METHODS.phoneRunBuild,
+    }),
+    phoneRunCloseBuild: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:phone-run-close-build",
+      tag: WS_METHODS.phoneRunCloseBuild,
+    }),
     reportStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:report-status",
       tag: WS_METHODS.previewReportStatus,

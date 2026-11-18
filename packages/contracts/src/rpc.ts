@@ -317,6 +317,14 @@ import {
   PreviewSessionSnapshot,
 } from "./preview.ts";
 import {
+  PhoneRunBuild,
+  PhoneRunBuildInput,
+  PhoneRunError,
+  PhoneRunPortInput,
+  PhoneRunTarget,
+  PhoneRunTargetList,
+} from "./phoneRun.ts";
+import {
   DeviceActionInput,
   DeviceCloseInput,
   DeviceConfigureInput,
@@ -517,6 +525,12 @@ export const WS_METHODS = {
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
+
+  phoneRunList: "phoneRun.list",
+  phoneRunOpen: "phoneRun.open",
+  phoneRunClose: "phoneRun.close",
+  phoneRunBuild: "phoneRun.build",
+  phoneRunCloseBuild: "phoneRun.closeBuild",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -1869,6 +1883,34 @@ const WsPreviewStopLocalServerRpc = Rpc.make(WS_METHODS.previewStopLocalServer, 
   error: Schema.Union([PreviewStopLocalServerError, EnvironmentAuthorizationError]),
 });
 
+const WsPhoneRunListRpc = Rpc.make(WS_METHODS.phoneRunList, {
+  payload: Schema.Struct({}),
+  success: PhoneRunTargetList,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsPhoneRunOpenRpc = Rpc.make(WS_METHODS.phoneRunOpen, {
+  payload: PhoneRunPortInput,
+  success: PhoneRunTarget,
+  error: Schema.Union([PhoneRunError, EnvironmentAuthorizationError]),
+});
+
+const WsPhoneRunCloseRpc = Rpc.make(WS_METHODS.phoneRunClose, {
+  payload: PhoneRunPortInput,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsPhoneRunBuildRpc = Rpc.make(WS_METHODS.phoneRunBuild, {
+  payload: PhoneRunBuildInput,
+  success: PhoneRunBuild,
+  error: Schema.Union([PhoneRunError, EnvironmentAuthorizationError]),
+});
+
+const WsPhoneRunCloseBuildRpc = Rpc.make(WS_METHODS.phoneRunCloseBuild, {
+  payload: PhoneRunBuildInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribeDiscoveredLocalServersRpc = Rpc.make(WS_METHODS.subscribeDiscoveredLocalServers, {
   payload: Schema.Struct({
     configuredUrls: Schema.optional(ConfiguredLocalServerUrls),
@@ -2442,6 +2484,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribePreviewEventsRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,
+  WsPhoneRunListRpc,
+  WsPhoneRunOpenRpc,
+  WsPhoneRunCloseRpc,
+  WsPhoneRunBuildRpc,
+  WsPhoneRunCloseBuildRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
   WsDeviceTestHostRpc,
