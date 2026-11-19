@@ -38,6 +38,7 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
   deviceMicrophoneOrder,
   localVoiceTranscriberAtom,
@@ -323,6 +324,19 @@ export function SettingsVoiceRouteScreen() {
         {!grant && transcriber === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{UNAVAILABLE_EXPLANATION}</Text>
         ) : null}
+        <SettingsSection title="Dictation">
+          <SettingsSwitchRow
+            disabled={!ready}
+            icon="arrow.up"
+            label="Send after dictation"
+            subtitle="Finishing dictation in a thread sends the message once it’s transcribed."
+            value={
+              AsyncResult.isSuccess(preferencesResult) &&
+              preferencesResult.value.voiceAutoSend !== false
+            }
+            onValueChange={(voiceAutoSend) => savePreferences({ voiceAutoSend })}
+          />
+        </SettingsSection>
         {permission === "ask" || permission === "denied" ? (
           <>
             <SettingsSection title="Microphone access">

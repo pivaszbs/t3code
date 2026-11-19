@@ -53,6 +53,7 @@ import { useProject, useVisibleThreadShells } from "../../state/entities";
 import { useMentionableEnvironments } from "../../state/environments";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentScopeDenied } from "../../state/session";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -567,6 +568,25 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     });
   };
 
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const voiceAutoSend =
+    AsyncResult.isSuccess(preferencesResult) && preferencesResult.value.voiceAutoSend !== false;
+  // The transcript commits just before voice input goes idle, so the idle render sends it.
+  const sendAfterDictationRef = useRef(false);
+  const sendDictatedDraft = useEffectEvent(() => void handleSend());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends once the committed transcript has rendered into the draft and voice input released Send
+  useEffect(() => {
+    if (voiceInput.blocksSubmission || !sendAfterDictationRef.current) return;
+    sendAfterDictationRef.current = false;
+    sendDictatedDraft();
+  }, [voiceInput.blocksSubmission]);
+  const confirmDictation = voiceAutoSend
+    ? () =>
+        voiceInput.stopThenOnCommit(() => {
+          sendAfterDictationRef.current = true;
+        })
+    : voiceInput.stop;
+
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
     : currentModelSelection.instanceId;
@@ -1055,7 +1075,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     isAvailable={voiceInput.isAvailable}
                     disabled={isSubmissionLocked}
                     onStart={voiceInput.start}
-                    onConfirm={voiceInput.stop}
+                    confirmSends={voiceAutoSend}
+                    onConfirm={confirmDictation}
                     onCancel={voiceInput.cancel}
                   />
                   {showStopAction ? (

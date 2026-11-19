@@ -1913,14 +1913,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const primaryActionEnvironmentUnavailable =
     environmentUnavailable !== null ||
     (!activePendingProgress && (noProviderAvailable || projectSelectionRequired));
-  const dictationShortcutLabel = useDictationShortcut({
-    keybindings,
-    speech: speechInput,
-    disabled: dictationDisabled,
-    terminalOpen,
-    modelPickerOpen: isComposerModelPickerOpen,
-    ...(backgroundThread ? { targetRef: composerFormRef } : {}),
-  });
 
   const resolveActiveComposerTrigger = (): {
     snapshot: { value: string; cursor: number; expandedCursor: number };
@@ -2245,6 +2237,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   useLayoutEffect(() => {
     submitComposerRef.current = (mode, intent) => submitComposerStable(undefined, mode, intent);
   }, [submitComposerStable]);
+  // Auto-send queues Send behind the transcript; no speech or Escape leaves the draft unsent.
+  const stopDictation = useStableCallback(() => {
+    if (!settings.voiceAutoSend) return speechInput.stop();
+    submitAfterDictation(() => submitComposerRef.current());
+    return Promise.resolve();
+  });
+  const dictationShortcutLabel = useDictationShortcut({
+    keybindings,
+    speech: { ...speechInput, stop: stopDictation },
+    disabled: dictationDisabled,
+    terminalOpen,
+    modelPickerOpen: isComposerModelPickerOpen,
+    ...(backgroundThread ? { targetRef: composerFormRef } : {}),
+  });
   useDictationSubmissionShortcut({
     enabled: voiceInputActive && !speechInput.preparing,
     formRef: composerFormRef,
@@ -3858,7 +3864,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           recordingStartedAt={speechInput.recordingStartedAt}
                           disabled={dictationDisabled}
                           onStart={() => void speechInput.start()}
-                          onStop={() => void speechInput.stop()}
+                          onStop={() => void stopDictation()}
                           onCancel={() => speechInput.cancel()}
                           onSkipPostProcessing={() => speechInput.skipPostProcessing()}
                         />

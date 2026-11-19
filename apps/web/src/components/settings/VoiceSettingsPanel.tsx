@@ -1397,6 +1397,18 @@ export function VoiceSettingsPanel() {
             </Select>
           }
         />
+        <SettingsRow
+          {...searchableSetting("voice-auto-send")}
+          title="Send after dictation"
+          description="Stopping dictation in the chat composer sends the message once it’s transcribed. Escape still discards the recording."
+          control={
+            <Switch
+              aria-label="Send after dictation"
+              checked={settings.voiceAutoSend}
+              onCheckedChange={(checked) => void updateClientSettings({ voiceAutoSend: checked })}
+            />
+          }
+        />
       </SettingsSection>
 
       <SettingsSection id="voice-transcription" title="Transcription">

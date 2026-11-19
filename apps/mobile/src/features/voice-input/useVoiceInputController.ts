@@ -43,17 +43,24 @@ export function useVoiceInputController(input: {
     }, [input.ownerKey, session]),
   );
 
+  // Set by stopThenOnCommit; runs only if this stop's transcript lands in this composer's draft.
+  const onCommitRef = useRef<(() => void) | null>(null);
+
   const start = useCallback(() => {
     const captured = latestInput.current;
     if (!captured.ownerKey || captured.disabled) return;
+    onCommitRef.current = null;
     void session.start({
       ...createVoiceInputTarget(
         captured.ownerKey,
         captured.readDraftMessage,
         (text, selection) => {
           captured.onChangeDraftMessage(text);
+          const onCommit = onCommitRef.current;
+          onCommitRef.current = null;
           if (mounted.current && latestInput.current.ownerKey === captured.ownerKey) {
             latestInput.current.onChangeSelection(selection);
+            onCommit?.();
           }
         },
         captured.selection,
@@ -61,6 +68,16 @@ export function useVoiceInputController(input: {
       label: captured.label,
     });
   }, [session]);
+  const stopThenOnCommit = useCallback(
+    (onCommit: () => void) => {
+      onCommitRef.current = onCommit;
+      // Cancel, an error, or no speech settles the stop without a commit.
+      void session.controller.stop().finally(() => {
+        if (onCommitRef.current === onCommit) onCommitRef.current = null;
+      });
+    },
+    [session],
+  );
   const state = global.ownerKey === input.ownerKey ? global.state : IDLE_STATE;
   const isBusy = voiceInputBlocksSubmission(state);
   return {
@@ -73,6 +90,7 @@ export function useVoiceInputController(input: {
     blocksSubmission: isBusy,
     start,
     stop: global.stop,
+    stopThenOnCommit,
     cancel: global.cancel,
   };
 }

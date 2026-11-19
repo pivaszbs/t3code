@@ -560,6 +560,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["speech voice keyboard hotkey hold toggle auto"],
   },
   {
+    id: "voice-auto-send",
+    title: "Send after dictation",
+    to: "/settings/voice",
+    searchTerms: ["speech voice dictation auto send submit automatically stop"],
+  },
+  {
     id: "speech-language",
     title: "Transcription language",
     to: "/settings/voice",
