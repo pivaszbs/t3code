@@ -11,6 +11,7 @@ import {
   resolveDraftProjectSelection,
   resolveEnvironmentProjectMatch,
   resolveNewTaskScratchOption,
+  shouldPopPastRemovedDraftProject,
 } from "./new-task-project-selection";
 
 function makeProject(
@@ -397,5 +398,95 @@ describe("resolveNewTaskScratchOption", () => {
         selectedEnvironmentId: environmentId,
       }),
     ).toEqual({ environmentId, ready: true });
+  });
+});
+
+describe("shouldPopPastRemovedDraftProject", () => {
+  const remainingProject = makeProject("remaining", "env-1");
+
+  it("returns false when the previous route is not a draft thread", () => {
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: { name: "Home" },
+        selectedProjectKey: "env-1:removed",
+        projects: [],
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true when the previous draft has no remaining projects", () => {
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: { name: "Thread", params: { draft: { requestId: "req" } } },
+        selectedProjectKey: null,
+        projects: [],
+      }),
+    ).toBe(true);
+  });
+
+  it("returns true when the active draft project or unswitched route project was removed", () => {
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: {
+          name: "Thread",
+          params: { draft: { environmentId: "env-1", projectId: "remaining" } },
+        },
+        selectedProjectKey: "env-1:removed",
+        projects: [remainingProject],
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: {
+          name: "Thread",
+          params: { draft: { environmentId: "env-1", projectId: "removed" } },
+        },
+        selectedProjectKey: null,
+        projects: [remainingProject],
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: { name: "Thread", params: { draft: { draftId: "new-task:1" } } },
+        selectedProjectKey: "env-1:removed",
+        projects: [remainingProject],
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false when switched away from a removed project to a remaining one", () => {
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: {
+          name: "Thread",
+          params: { draft: { environmentId: "env-1", projectId: "removed" } },
+        },
+        selectedProjectKey: "env-1:remaining",
+        projects: [remainingProject],
+      }),
+    ).toBe(false);
+  });
+
+  it("returns false when the draft project still exists or no project was chosen yet", () => {
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: {
+          name: "Thread",
+          params: { draft: { environmentId: "env-1", projectId: "remaining" } },
+        },
+        selectedProjectKey: "env-1:remaining",
+        projects: [remainingProject],
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldPopPastRemovedDraftProject({
+        previousRoute: { name: "Thread", params: { draft: { requestId: "req" } } },
+        selectedProjectKey: null,
+        projects: [remainingProject],
+      }),
+    ).toBe(false);
   });
 });

@@ -1,10 +1,16 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { repositoryGroupingKeyOf, type EnvironmentId, type ServerConfig } from "@t3tools/contracts";
+import {
+  repositoryGroupingKeyOf,
+  type EnvironmentId,
+  type ProjectId,
+  type ServerConfig,
+} from "@t3tools/contracts";
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";
+import { isDraftThreadRoute } from "./thread-route-state";
 
 type DraftProjectSelectionResolution =
   | { readonly kind: "preserve" }
@@ -213,4 +219,43 @@ export function newTaskDestination(options: {
         },
       }
     : { draft: { requestId: options.requestId } };
+}
+
+export function shouldPopPastRemovedDraftProject(input: {
+  readonly previousRoute: { readonly name: string; readonly params?: object } | undefined;
+  readonly selectedProjectKey: string | null;
+  readonly projects: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly id: ProjectId;
+  }>;
+}): boolean {
+  if (!isDraftThreadRoute(input.previousRoute)) {
+    return false;
+  }
+  if (input.projects.length === 0) {
+    return true;
+  }
+  const draft = (
+    input.previousRoute?.params as
+      | {
+          readonly draft?: {
+            readonly environmentId?: string | string[];
+            readonly projectId?: string | string[];
+          };
+        }
+      | undefined
+  )?.draft;
+  const draftEnvironmentId = Array.isArray(draft?.environmentId)
+    ? draft.environmentId[0]
+    : draft?.environmentId;
+  const draftProjectId = Array.isArray(draft?.projectId) ? draft.projectId[0] : draft?.projectId;
+  const targetKey =
+    input.selectedProjectKey ??
+    (draftEnvironmentId && draftProjectId ? `${draftEnvironmentId}:${draftProjectId}` : null);
+  if (!targetKey) {
+    return false;
+  }
+  return !input.projects.some(
+    (project) => scopedProjectKey(project.environmentId, project.id) === targetKey,
+  );
 }

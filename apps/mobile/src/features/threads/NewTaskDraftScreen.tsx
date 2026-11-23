@@ -11,6 +11,9 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { AppBar } from "../../components/ui/AppBar";
 import { ThreadId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { DraftProjectWorkingThreads } from "./DraftProjectWorkingThreads";
+import { startOpeningEnvironmentThread } from "../../state/threads";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -175,17 +178,23 @@ export function NewTaskDraftScreen(props: {
       ? selectedProject
       : null,
   );
-  const selectedProjectLabel = (() => {
-    if (!selectedProject) return null;
-    const scope = projectScopes.find((candidate) =>
-      candidate.projectRefs.some(
-        (ref) =>
-          ref.environmentId === selectedProject.environmentId &&
-          ref.projectId === selectedProject.id,
-      ),
-    );
-    return scope?.title ?? selectedProject.title;
-  })();
+  const selectedProjectScope = selectedProject
+    ? (projectScopes.find((candidate) =>
+        candidate.projectRefs.some(
+          (ref) =>
+            ref.environmentId === selectedProject.environmentId &&
+            ref.projectId === selectedProject.id,
+        ),
+      ) ?? null)
+    : null;
+  const selectedProjectLabel = selectedProject
+    ? (selectedProjectScope?.title ?? selectedProject.title)
+    : null;
+  const selectedProjectRefs =
+    selectedProjectScope?.projectRefs ??
+    (selectedProject
+      ? [{ environmentId: selectedProject.environmentId, projectId: selectedProject.id }]
+      : []);
   const { onReconnectEnvironment } = useRemoteConnections();
   const environmentRuntime = useRemoteEnvironmentRuntime(selectedProject?.environmentId ?? null);
   const connectionState = environmentRuntime?.connectionState ?? "offline";
@@ -719,6 +728,20 @@ export function NewTaskDraftScreen(props: {
     void KeyboardController.dismiss({ animated: true });
     navigation.navigate(routeName);
   };
+  const openWorkingThread = (targetThread: EnvironmentThreadShell) => {
+    if (isComposerInteractionLocked) {
+      return;
+    }
+    promptInputRef.current?.blur();
+    void KeyboardController.dismiss({ animated: true });
+    startOpeningEnvironmentThread(targetThread.environmentId, targetThread.id);
+    navigation.dispatch(
+      StackActions.push("Thread", {
+        environmentId: String(targetThread.environmentId),
+        threadId: String(targetThread.id),
+      }),
+    );
+  };
 
   const environmentControl = (
     <DraftEnvironmentControl
@@ -815,6 +838,16 @@ export function NewTaskDraftScreen(props: {
           >
             <View style={{ flexGrow: 1 }} />
             {hero}
+            {!flow.isScratchDraft && selectedProject !== null ? (
+              <DraftProjectWorkingThreads
+                disabled={isComposerInteractionLocked}
+                onOpenThread={openWorkingThread}
+                projectKey={scopedProjectKey(selectedProject.environmentId, selectedProject.id)}
+                projectRefs={selectedProjectRefs}
+                selectedEnvironmentId={selectedProject.environmentId}
+                viewportHeight={viewportHeight}
+              />
+            ) : null}
             <View style={{ flexGrow: 2 }} />
           </ScrollView>
         </View>

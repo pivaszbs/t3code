@@ -17,29 +17,51 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
+import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useResolveClassNames } from "uniwind";
+import { useNowMinuteMs } from "../../lib/clock";
 import { cn } from "../../lib/cn";
+import { useHardwareBack } from "../../lib/backHandler";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { useProjects, useServerConfigs } from "../../state/entities";
+import { useNavigationThreadShells, useProjects, useServerConfigs } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
+import { useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { retargetSavedNewTaskDraft } from "../../state/use-composer-drafts";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import { useLaunchingThreads } from "../../state/use-pending-new-tasks";
+import {
+  useRemoteConnectionStatus,
+  useSavedRemoteConnections,
+} from "../../state/use-remote-environment-registry";
 import type { WorkspaceState } from "../../state/workspaceModel";
 import { useWorkspaceState } from "../../state/workspace";
 
+import type { HomeProjectScope } from "../home/homeThreadList";
+import {
+  SwipeableScrollGateProvider,
+  ThreadSwipeable,
+  useSwipeableScrollGate,
+} from "../home/thread-swipe-actions";
+import { useProjectRemoval } from "../projects/useProjectRemoval";
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
+import { ProjectWorkingSummaryBadge } from "./DraftProjectWorkingThreads";
+import { summarizeWorkingThreadsByScope } from "./draft-project-activity";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
   filterProjectScopes,
   getProjectScopeSelectionTarget,
   resolveNewTaskScratchOption,
+  shouldPopPastRemovedDraftProject,
 } from "./new-task-project-selection";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 
@@ -119,19 +141,18 @@ function NewTaskHeader(props: {
   readonly canAddProject: boolean;
   readonly searchText: string;
   readonly onSearchTextChange: (text: string) => void;
+  readonly onBack: () => void;
+  readonly guardBack?: boolean;
 }) {
   const navigation = useNavigation();
-  const goBack = () => {
-    if (navigation.canGoBack()) navigation.goBack();
-    else navigation.getParent()?.goBack();
-  };
   return (
     <>
       <AppBar
         title={props.title}
         subtitle={props.subtitle ?? undefined}
         hideBottomBorder
-        onBack={goBack}
+        onBack={props.onBack}
+        guardBack={props.guardBack}
         actions={
           props.canAddProject
             ? [
@@ -155,13 +176,24 @@ function NewTaskHeader(props: {
 
 export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRouteParams | undefined>) {
   const projects = useProjects();
+  const threads = useNavigationThreadShells();
+  const launchingThreads = useLaunchingThreads(threads);
   const [searchText, setSearchText] = useState("");
-  const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const {
+    draftKey: flowDraftKey,
+    projectScopes,
+    selectedEnvironmentId,
+    selectedProjectKey,
+    setProject,
+  } = useNewTaskFlow();
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const cardColor = useResolveClassNames("bg-grouped-card").backgroundColor ?? "transparent";
+  const { smallIconSize } = useAndroidControlSizing();
   const { getShare, releaseShareReservation } = useIncomingShare();
   const routeShareId = Array.isArray(route.params?.incomingShareId)
     ? route.params.incomingShareId[0]
@@ -186,7 +218,11 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         isScratchProject(project, serverConfigs.get(project.environmentId)?.scratchWorkspaceRoot),
       ),
   );
+  const nowMinuteMs = useNowMinuteMs();
   const visibleScopes = filterProjectScopes(listScopes, searchText);
+  const workingSummaryByScope = summarizeWorkingThreadsByScope(launchingThreads, visibleScopes, {
+    now: new Date(nowMinuteMs).toISOString(),
+  });
   const resumedDestinationKeyRef = useRef<string | null>(null);
   const reservedDestinationProject = incomingShare?.destination
     ? (projects.find(
@@ -196,11 +232,83 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       ) ?? null)
     : null;
   const { connectedEnvironments } = useRemoteConnectionStatus();
+  const { savedConnectionsById } = useSavedRemoteConnections();
   const connectedEnvironmentIds = new Set(
     connectedEnvironments
       .filter((environment) => environment.connectionState === "connected")
       .map((environment) => environment.environmentId),
   );
+  const removableEnvironments = useEnvironmentsWithScope(projects, AuthOrchestrationOperateScope);
+  const { isRemoving, confirmRemoveProjectMembers } = useProjectRemoval();
+  const environmentLabelById = new Map<EnvironmentId, string>(
+    connectedEnvironments.map((environment) => [
+      environment.environmentId,
+      environment.environmentLabel,
+    ]),
+  );
+  for (const [environmentId, connection] of Object.entries(savedConnectionsById)) {
+    const id = environmentId as EnvironmentId;
+    if (!environmentLabelById.has(id)) {
+      environmentLabelById.set(id, connection.environmentLabel);
+    }
+  }
+  const openSwipeableRef = useRef<SwipeableMethods | null>(null);
+  const projectScrollGesture = useNativeGesture();
+  const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
+    onScrollBeginDrag: () => openSwipeableRef.current?.close(),
+  });
+  const handleSwipeableWillOpen = (methods: SwipeableMethods) => {
+    if (openSwipeableRef.current !== methods) {
+      openSwipeableRef.current?.close();
+      openSwipeableRef.current = methods;
+    }
+  };
+  const handleSwipeableClose = (methods: SwipeableMethods) => {
+    if (openSwipeableRef.current === methods) {
+      openSwipeableRef.current = null;
+    }
+  };
+  const handleSearchTextChange = (text: string) => {
+    openSwipeableRef.current?.close();
+    setSearchText(text);
+  };
+  const root = navigation.getState()?.routeNames.includes("NewTaskProject")
+    ? navigation
+    : navigation.getParent();
+  const rootState = root?.getState();
+  const threadRoute = rootState?.routes[rootState.index - 1];
+  const draftProjectWasRemoved = shouldPopPastRemovedDraftProject({
+    previousRoute: threadRoute,
+    selectedProjectKey,
+    projects,
+  });
+  const handleGoBack = () => {
+    openSwipeableRef.current?.close();
+    if (root && rootState && draftProjectWasRemoved) {
+      if (rootState.index >= 2) {
+        root.dispatch(StackActions.pop(2));
+      } else {
+        root.dispatch(StackActions.replace("Home"));
+      }
+      return;
+    }
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.getParent()?.goBack();
+  };
+  useHardwareBack(Platform.OS === "android" && draftProjectWasRemoved, () => {
+    handleGoBack();
+    return true;
+  });
+  const handleRemoveScope = (scope: HomeProjectScope) => {
+    openSwipeableRef.current?.close();
+    confirmRemoveProjectMembers({
+      members: scope.projects,
+      groupMemberCount: scope.projects.length,
+      hasOtherMembers: false,
+      displayName: scope.title,
+      environmentLabelById,
+    });
+  };
   const openScratch = useAtomCommand(projectEnvironment.openScratch, {
     reportFailure: false,
   });
@@ -216,6 +324,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const scratchStartInFlightRef = useRef(false);
 
   async function selectProject(project: EnvironmentProject): Promise<void> {
+    openSwipeableRef.current?.close();
     if (incomingShare?.destination && !reservedDestinationProject) {
       try {
         await releaseShareReservation(incomingShare.id, incomingShare.destination);
@@ -229,12 +338,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         return;
       }
     }
-    const root = navigation.getState()?.routeNames.includes("NewTaskProject")
-      ? navigation
-      : navigation.getParent();
-    const rootState = root?.getState();
-    const threadRoute = rootState?.routes[rootState.index - 1];
-    if (routeDraftId === undefined && isDraftThreadRoute(threadRoute)) {
+    if (routeDraftId === undefined && isDraftThreadRoute(threadRoute) && !draftProjectWasRemoved) {
       setProject(project);
       root?.goBack();
       return;
@@ -254,7 +358,14 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       Dialog.alert("Could not change project", "Saved drafts could not be loaded. Try again.");
       return;
     }
-    const draftId = retargeted ? routeDraftId : undefined;
+    const preservedDraftId =
+      routeDraftId === undefined && isDraftThreadRoute(threadRoute)
+        ? (flowDraftKey ?? undefined)
+        : undefined;
+    if (preservedDraftId !== undefined) {
+      setProject(project);
+    }
+    const draftId = retargeted ? routeDraftId : preservedDraftId;
     selectDetail({
       name: "Thread",
       params: {
@@ -331,239 +442,84 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         subtitle={incomingShareSubtitle}
         canAddProject={catalogState.hasReadyEnvironment}
         searchText={searchText}
-        onSearchTextChange={setSearchText}
+        onSearchTextChange={handleSearchTextChange}
+        onBack={handleGoBack}
+        guardBack={draftProjectWasRemoved}
       />
 
       <ScreenContent>
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          className="flex-1"
-          contentContainerStyle={{
-            gap: Platform.OS === "android" ? 8 : 12,
-            paddingBottom: Math.max(insets.bottom, 18) + 18,
-            paddingHorizontal: Platform.OS === "android" ? 16 : 20,
-            paddingTop: Platform.OS === "android" ? 16 : 8,
-            ...(Platform.OS === "android" && visibleScopes.length === 0
-              ? { flexGrow: 1, justifyContent: "center" as const }
-              : {}),
-          }}
-        >
-          {scratchOption !== null && listScopes.length > 0 ? (
-            Platform.OS === "android" ? (
-              <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">
-                <NavigationRow
-                  className="bg-grouped-card"
-                  title="No project"
-                  subtitle="Start a task without a project"
-                  disabled={!canStartScratch}
-                  onPress={() => void startScratch()}
-                  leading={
-                    <SymbolView
-                      name="text.bubble"
-                      size={22}
-                      tintColorClassName="accent-icon-muted"
-                      type="monochrome"
-                    />
-                  }
-                />
-              </View>
-            ) : (
-              <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="No project"
-                  disabled={!canStartScratch}
-                  onPress={() => void startScratch()}
-                  className={cn(
-                    "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
-                    !canStartScratch && "opacity-45",
-                  )}
-                >
-                  <View className="h-7 w-7 items-center justify-center">
-                    <SymbolView
-                      name="text.bubble"
-                      size={18}
-                      tintColorClassName="accent-icon-muted"
-                      type="monochrome"
-                    />
-                  </View>
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-base font-t3-bold leading-snug">No project</Text>
-                    <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      Start a task without a project
-                    </Text>
-                  </View>
-                  <SymbolView
-                    name="chevron.right"
-                    size={14}
-                    tintColorClassName="accent-chevron"
-                    type="monochrome"
-                  />
-                </Pressable>
-              </View>
-            )
-          ) : null}
-          {listScopes.length === 0 ? (
-            <View
-              collapsable={false}
-              className={cn(
-                "items-center gap-3 px-6 py-8",
-                Platform.OS !== "android" && "rounded-[24px] bg-grouped-card",
-              )}
+        <SwipeableScrollGateProvider enabled={swipeEnabled}>
+          <GestureDetector gesture={projectScrollGesture}>
+            <ScrollView
+              contentInsetAdjustmentBehavior="automatic"
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              className="flex-1"
+              {...scrollGateHandlers}
+              scrollEventThrottle={16}
+              contentContainerStyle={{
+                gap: Platform.OS === "android" ? 8 : 12,
+                paddingBottom: Math.max(insets.bottom, 18) + 18,
+                paddingHorizontal: Platform.OS === "android" ? 16 : 20,
+                paddingTop: Platform.OS === "android" ? 16 : 8,
+                ...(Platform.OS === "android" && visibleScopes.length === 0
+                  ? { flexGrow: 1, justifyContent: "center" as const }
+                  : {}),
+              }}
             >
-              {projectEmptyState.loading ? (
-                <AppActivityIndicator colorClassName="accent-icon-muted" />
-              ) : null}
-              <Text className="text-center text-lg font-t3-bold text-foreground">
-                {projectEmptyState.title}
-              </Text>
-              <Text className="text-center text-sm leading-normal text-foreground-muted">
-                {projectEmptyState.detail}
-              </Text>
-              {Platform.OS === "android" ? (
-                <>
-                  <View>
-                    <Button
-                      label={
-                        catalogState.hasReadyEnvironment ? "Add new project" : "Add environment"
-                      }
-                      tone="primary"
-                      onPress={() =>
-                        catalogState.hasReadyEnvironment
-                          ? navigation.dispatch(StackActions.push("AddProject"))
-                          : navigation.navigate("ConnectionsNew")
-                      }
-                    />
-                  </View>
-                  {canStartScratch ? (
-                    <View>
-                      <Button
-                        label="Start without a project"
-                        tone="secondary"
-                        onPress={() => void startScratch()}
-                      />
-                    </View>
-                  ) : null}
-                </>
-              ) : !catalogState.hasReadyEnvironment ? (
-                <View className="mt-1">
-                  <Button
-                    label="Add environment"
-                    tone="primary"
-                    onPress={() => navigation.navigate("ConnectionsNew")}
-                  />
-                </View>
-              ) : (
-                <>
-                  <View className="mt-1">
-                    <Button
-                      label="Add new project"
-                      tone="primary"
-                      onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
-                    />
-                  </View>
-                  {canStartScratch ? (
-                    <View>
-                      <Button
-                        label="Start without a project"
-                        tone="secondary"
-                        onPress={() => void startScratch()}
-                      />
-                    </View>
-                  ) : null}
-                </>
-              )}
-            </View>
-          ) : visibleScopes.length === 0 ? (
-            <View className="items-center gap-2 px-6 py-8">
-              <Text className="text-center text-lg font-t3-bold text-foreground">
-                No matching projects
-              </Text>
-              <Text className="text-center text-sm leading-normal text-foreground-muted">
-                Try a different project name or workspace path.
-              </Text>
-            </View>
-          ) : (
-            <View
-              collapsable={false}
-              className={
-                Platform.OS === "android"
-                  ? "overflow-hidden rounded-[28px] bg-grouped-card"
-                  : "overflow-hidden rounded-[24px] bg-grouped-card"
-              }
-            >
-              {visibleScopes.map((scope, scopeIndex) => {
-                const hasMultipleProjects = scope.projects.length > 1;
-                const selectionTarget = getProjectScopeSelectionTarget(
-                  scope,
-                  selectedEnvironmentId,
-                  connectedEnvironmentIds,
-                );
-                if (Platform.OS === "android") {
-                  return (
+              {scratchOption !== null && listScopes.length > 0 ? (
+                Platform.OS === "android" ? (
+                  <View
+                    collapsable={false}
+                    className="overflow-hidden rounded-[28px] bg-grouped-card"
+                  >
                     <NavigationRow
                       className="bg-grouped-card"
-                      key={scope.key}
-                      title={scope.title}
-                      subtitle={
-                        hasMultipleProjects
-                          ? `${scope.projects.length} workspaces`
-                          : selectionTarget.workspaceRoot
-                      }
-                      subtitleNumberOfLines={1}
-                      subtitleEllipsizeMode="middle"
-                      disabled={reservedDestinationProject !== null}
-                      onPress={() => void selectProject(selectionTarget)}
+                      title="No project"
+                      subtitle="Start a task without a project"
+                      disabled={!canStartScratch}
+                      onPress={() => void startScratch()}
                       leading={
-                        <ProjectFavicon
-                          environmentId={scope.representative.environmentId}
-                          faviconPath={scope.representative.faviconPath}
-                          projectIcon={scope.representative.projectIcon}
-                          size={24}
-                          projectTitle={scope.representative.title}
-                          workspaceRoot={scope.representative.workspaceRoot}
+                        <SymbolView
+                          name="text.bubble"
+                          size={22}
+                          tintColorClassName="accent-icon-muted"
+                          type="monochrome"
                         />
                       }
                     />
-                  );
-                }
-                return (
+                  </View>
+                ) : (
                   <View
-                    key={scope.key}
-                    className={cn(scopeIndex > 0 && "border-t border-border-subtle")}
+                    collapsable={false}
+                    className="overflow-hidden rounded-[24px] bg-grouped-card"
                   >
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={scope.title}
-                      disabled={reservedDestinationProject !== null}
-                      onPress={() => void selectProject(selectionTarget)}
-                      className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5"
+                      accessibilityLabel="No project"
+                      disabled={!canStartScratch}
+                      onPress={() => void startScratch()}
+                      className={cn(
+                        "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
+                        !canStartScratch && "opacity-45",
+                      )}
                     >
                       <View className="h-7 w-7 items-center justify-center">
-                        <ProjectFavicon
-                          environmentId={scope.representative.environmentId}
-                          faviconPath={scope.representative.faviconPath}
-                          projectIcon={scope.representative.projectIcon}
-                          size={20}
-                          projectTitle={scope.representative.title}
-                          workspaceRoot={scope.representative.workspaceRoot}
+                        <SymbolView
+                          name="text.bubble"
+                          size={18}
+                          tintColorClassName="accent-icon-muted"
+                          type="monochrome"
                         />
                       </View>
                       <View className="min-w-0 flex-1">
-                        <Text className={cn("text-base leading-snug", "font-t3-bold")}>
-                          {scope.title}
-                        </Text>
+                        <Text className="text-base font-t3-bold leading-snug">No project</Text>
                         <Text
                           className="text-xs leading-snug text-foreground-muted"
-                          ellipsizeMode="middle"
                           numberOfLines={1}
                         >
-                          {hasMultipleProjects
-                            ? `${scope.projects.length} workspaces`
-                            : selectionTarget.workspaceRoot}
+                          Start a task without a project
                         </Text>
                       </View>
                       <SymbolView
@@ -574,11 +530,281 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                       />
                     </Pressable>
                   </View>
-                );
-              })}
-            </View>
-          )}
-        </ScrollView>
+                )
+              ) : null}
+              {listScopes.length === 0 ? (
+                <View
+                  collapsable={false}
+                  className={cn(
+                    "items-center gap-3 px-6 py-8",
+                    Platform.OS !== "android" && "rounded-[24px] bg-grouped-card",
+                  )}
+                >
+                  {projectEmptyState.loading ? (
+                    <AppActivityIndicator colorClassName="accent-icon-muted" />
+                  ) : null}
+                  <Text className="text-center text-lg font-t3-bold text-foreground">
+                    {projectEmptyState.title}
+                  </Text>
+                  <Text className="text-center text-sm leading-normal text-foreground-muted">
+                    {projectEmptyState.detail}
+                  </Text>
+                  {Platform.OS === "android" ? (
+                    <>
+                      <View>
+                        <Button
+                          label={
+                            catalogState.hasReadyEnvironment ? "Add new project" : "Add environment"
+                          }
+                          tone="primary"
+                          onPress={() =>
+                            catalogState.hasReadyEnvironment
+                              ? navigation.dispatch(StackActions.push("AddProject"))
+                              : navigation.navigate("ConnectionsNew")
+                          }
+                        />
+                      </View>
+                      {canStartScratch ? (
+                        <View>
+                          <Button
+                            label="Start without a project"
+                            tone="secondary"
+                            onPress={() => void startScratch()}
+                          />
+                        </View>
+                      ) : null}
+                    </>
+                  ) : !catalogState.hasReadyEnvironment ? (
+                    <View className="mt-1">
+                      <Button
+                        label="Add environment"
+                        tone="primary"
+                        onPress={() => navigation.navigate("ConnectionsNew")}
+                      />
+                    </View>
+                  ) : (
+                    <>
+                      <View className="mt-1">
+                        <Button
+                          label="Add new project"
+                          tone="primary"
+                          onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
+                        />
+                      </View>
+                      {canStartScratch ? (
+                        <View>
+                          <Button
+                            label="Start without a project"
+                            tone="secondary"
+                            onPress={() => void startScratch()}
+                          />
+                        </View>
+                      ) : null}
+                    </>
+                  )}
+                </View>
+              ) : visibleScopes.length === 0 ? (
+                <View className="items-center gap-2 px-6 py-8">
+                  <Text className="text-center text-lg font-t3-bold text-foreground">
+                    No matching projects
+                  </Text>
+                  <Text className="text-center text-sm leading-normal text-foreground-muted">
+                    Try a different project name or workspace path.
+                  </Text>
+                </View>
+              ) : (
+                <View
+                  collapsable={false}
+                  className={
+                    Platform.OS === "android"
+                      ? "overflow-hidden rounded-[28px] bg-grouped-card"
+                      : "overflow-hidden rounded-[24px] bg-grouped-card"
+                  }
+                >
+                  {visibleScopes.map((scope, scopeIndex) => {
+                    const hasMultipleProjects = scope.projects.length > 1;
+                    const selectionTarget = getProjectScopeSelectionTarget(
+                      scope,
+                      selectedEnvironmentId,
+                      connectedEnvironmentIds,
+                    );
+                    const workingSummary = workingSummaryByScope.get(scope.key);
+                    const canRemoveScope =
+                      !isRemoving &&
+                      reservedDestinationProject === null &&
+                      scope.projects.length > 0 &&
+                      scope.projects.every(
+                        (project) =>
+                          connectedEnvironmentIds.has(project.environmentId) &&
+                          removableEnvironments.has(project.environmentId),
+                      );
+                    const rowAccessibilityLabel = workingSummary
+                      ? `${scope.title}, ${workingSummary.count} active`
+                      : scope.title;
+                    const renderRowContent = (close: () => void) =>
+                      Platform.OS === "android" ? (
+                        <NavigationRow
+                          accessibilityActions={
+                            canRemoveScope
+                              ? [{ name: "delete", label: "Remove project" }]
+                              : undefined
+                          }
+                          accessibilityHint={
+                            canRemoveScope ? "Swipe left to remove project" : undefined
+                          }
+                          accessibilityLabel={rowAccessibilityLabel}
+                          className="bg-grouped-card"
+                          disabled={reservedDestinationProject !== null}
+                          onAccessibilityAction={
+                            canRemoveScope
+                              ? (event) => {
+                                  if (event.nativeEvent.actionName === "delete") {
+                                    handleRemoveScope(scope);
+                                  }
+                                }
+                              : undefined
+                          }
+                          onPress={() => {
+                            close();
+                            void selectProject(selectionTarget);
+                          }}
+                          subtitle={
+                            hasMultipleProjects
+                              ? `${scope.projects.length} workspaces`
+                              : selectionTarget.workspaceRoot
+                          }
+                          subtitleEllipsizeMode="middle"
+                          subtitleNumberOfLines={1}
+                          trailing={
+                            workingSummary ? (
+                              <View className="flex-row items-center gap-2">
+                                <ProjectWorkingSummaryBadge summary={workingSummary} />
+                                {reservedDestinationProject === null ? (
+                                  <SymbolView
+                                    name="chevron.right"
+                                    size={smallIconSize}
+                                    tintColorClassName="accent-chevron"
+                                  />
+                                ) : null}
+                              </View>
+                            ) : undefined
+                          }
+                          leading={
+                            <ProjectFavicon
+                              environmentId={scope.representative.environmentId}
+                              faviconPath={scope.representative.faviconPath}
+                              projectIcon={scope.representative.projectIcon}
+                              size={24}
+                              projectTitle={scope.representative.title}
+                              workspaceRoot={scope.representative.workspaceRoot}
+                            />
+                          }
+                          title={scope.title}
+                        />
+                      ) : (
+                        <Pressable
+                          accessibilityActions={
+                            canRemoveScope
+                              ? [{ name: "delete", label: "Remove project" }]
+                              : undefined
+                          }
+                          accessibilityHint={
+                            canRemoveScope ? "Swipe left to remove project" : undefined
+                          }
+                          accessibilityLabel={rowAccessibilityLabel}
+                          accessibilityRole="button"
+                          className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5 active:bg-subtle"
+                          disabled={reservedDestinationProject !== null}
+                          onAccessibilityAction={
+                            canRemoveScope
+                              ? (event) => {
+                                  if (event.nativeEvent.actionName === "delete") {
+                                    handleRemoveScope(scope);
+                                  }
+                                }
+                              : undefined
+                          }
+                          onPress={() => {
+                            close();
+                            void selectProject(selectionTarget);
+                          }}
+                        >
+                          <View className="h-7 w-7 items-center justify-center">
+                            <ProjectFavicon
+                              environmentId={scope.representative.environmentId}
+                              faviconPath={scope.representative.faviconPath}
+                              projectIcon={scope.representative.projectIcon}
+                              size={20}
+                              projectTitle={scope.representative.title}
+                              workspaceRoot={scope.representative.workspaceRoot}
+                            />
+                          </View>
+                          <View className="min-w-0 flex-1">
+                            <Text className="text-base font-t3-bold leading-snug">
+                              {scope.title}
+                            </Text>
+                            <Text
+                              className="text-xs leading-snug text-foreground-muted"
+                              ellipsizeMode="middle"
+                              numberOfLines={1}
+                            >
+                              {hasMultipleProjects
+                                ? `${scope.projects.length} workspaces`
+                                : selectionTarget.workspaceRoot}
+                            </Text>
+                          </View>
+                          {workingSummary ? (
+                            <ProjectWorkingSummaryBadge summary={workingSummary} />
+                          ) : null}
+                          <SymbolView
+                            name="chevron.right"
+                            size={14}
+                            tintColorClassName="accent-chevron"
+                            type="monochrome"
+                          />
+                        </Pressable>
+                      );
+
+                    return (
+                      <View
+                        key={scope.key}
+                        className={cn(scopeIndex > 0 && "border-t border-border-subtle")}
+                      >
+                        {canRemoveScope ? (
+                          <ThreadSwipeable
+                            backgroundColor={cardColor}
+                            enableTrackpadSwipe
+                            fullSwipeAction="primary"
+                            fullSwipeWidth={windowWidth - (Platform.OS === "android" ? 32 : 40)}
+                            onDelete={() => handleRemoveScope(scope)}
+                            onSwipeableClose={handleSwipeableClose}
+                            onSwipeableWillOpen={handleSwipeableWillOpen}
+                            primaryAction={{
+                              accessibilityLabel: `Remove ${scope.title}`,
+                              destructive: true,
+                              icon: "trash",
+                              label: "Remove",
+                              onPress: () => handleRemoveScope(scope),
+                            }}
+                            resetKey={scope.key}
+                            secondaryAction={null}
+                            simultaneousWith={projectScrollGesture}
+                            threadKey={`project:${scope.key}`}
+                            threadTitle={scope.title}
+                          >
+                            {renderRowContent}
+                          </ThreadSwipeable>
+                        ) : (
+                          renderRowContent(() => undefined)
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </ScrollView>
+          </GestureDetector>
+        </SwipeableScrollGateProvider>
       </ScreenContent>
     </View>
   );

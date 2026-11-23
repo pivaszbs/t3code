@@ -4,7 +4,6 @@ import { Button } from "../../components/ui/Button";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import * as Dialog from "../../components/ui/Dialog";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -15,25 +14,21 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useNavigation } from "@react-navigation/native";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { projectEnvironment } from "../../state/projects";
-import { useThreadShells } from "../../state/entities";
-import { appAtomRegistry } from "../../state/atom-registry";
-import {
-  clearComposerDraft,
-  composerDraftsAtom,
-  findNewTaskDraftKeys,
-  waitForComposerDraftsLoaded,
-} from "../../state/use-composer-drafts";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  useProjectRemoval,
+  type ConfirmRemoveProjectMembersOptions,
+} from "../projects/useProjectRemoval";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -43,22 +38,10 @@ import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-en
 import { leaveSettingsPage } from "./settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { DEFAULT_SETTINGS_PAGE } from "../layout/workspace/workspace-tab-navigation";
-import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
-
 export function SettingsProjectOverviewRouteScreen() {
   const environmentMenu = useSettingsEnvironmentMenu();
   const insets = useSafeAreaInsets();
-  const [isRemoving, setIsRemoving] = useState(false);
-  const removalPending = useRef(false);
-  const startRemoval = () => {
-    if (removalPending.current) return false;
-    removalPending.current = true;
-    return true;
-  };
-  const finishRemoval = () => {
-    removalPending.current = false;
-    setIsRemoving(false);
-  };
+  const { isRemoving, confirmRemoveProjectMembers } = useProjectRemoval();
   const navigation = useNavigation();
   const {
     availableTargets,
@@ -110,9 +93,7 @@ export function SettingsProjectOverviewRouteScreen() {
             environments={selectedTargets}
             hasOtherMembers={members.length < (group?.members.length ?? 0)}
             isRemoving={isRemoving}
-            setIsRemoving={setIsRemoving}
-            startRemoval={startRemoval}
-            finishRemoval={finishRemoval}
+            confirmRemoveProjectMembers={confirmRemoveProjectMembers}
             projectKey={selectedProjectKey}
             onProjectRemoved={finishProjectRemoval}
           />
@@ -130,13 +111,11 @@ function ProjectOverviewContent(props: {
   readonly environments: readonly SettingsTarget[];
   readonly hasOtherMembers: boolean;
   readonly isRemoving: boolean;
-  readonly setIsRemoving: (isRemoving: boolean) => void;
-  readonly startRemoval: () => boolean;
-  readonly finishRemoval: () => void;
+  readonly confirmRemoveProjectMembers: (options: ConfirmRemoveProjectMembersOptions) => void;
   readonly projectKey: string | null;
   readonly onProjectRemoved: (projectKey: string | null) => void;
 }) {
-  const { isRemoving, setIsRemoving, startRemoval, finishRemoval } = props;
+  const { isRemoving, confirmRemoveProjectMembers } = props;
   const representative = props.members[0]!;
   const displayName = deriveProjectGroupLabel({
     groupKey: props.group.key,
@@ -145,13 +124,11 @@ function ProjectOverviewContent(props: {
   });
   const [draftName, setDraftName] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const threads = useThreadShells();
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
   const canRemoveGroup = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
-  const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
   const updateProject = useAtomCommand(projectEnvironment.update, {
     label: "project name update",
     reportFailure: true,
@@ -205,82 +182,21 @@ function ProjectOverviewContent(props: {
   const nextName = (draftName ?? displayName).trim();
   const canSave = !isSaving && nextName.length > 0 && nextName !== displayName;
 
-  const checkRemovalAccess = (members: readonly EnvironmentProject[]) => {
-    const denied = members.find(
-      (member) => !readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope),
-    );
-    if (!denied) return true;
-    const environment = props.environments.find(
-      (entry) => entry.environmentId === denied.environmentId,
-    );
-    Dialog.alert(
-      "Failed to remove project",
-      `This connection cannot change projects in ${environment?.label ?? "this environment"}.`,
-    );
-    return false;
-  };
+  const environmentLabelById = new Map(
+    props.environments.map((entry) => [entry.environmentId, entry.label]),
+  );
 
-  const removeMembers = (members: readonly EnvironmentProject[]) => {
-    if (!checkRemovalAccess(members) || !startRemoval()) return;
+  const removeMembers = (membersToRemove: readonly EnvironmentProject[]) => {
     const projectKey = props.projectKey;
-    const plan = planProjectRemoval({
-      members: members.map((member) => ({
-        ...member,
-        environmentLabel: props.environments.find(
-          (entry) => entry.environmentId === member.environmentId,
-        )?.label,
-      })),
+    confirmRemoveProjectMembers({
+      members: membersToRemove,
       groupMemberCount: props.members.length,
       hasOtherMembers: props.hasOtherMembers,
       displayName,
-      threads,
-      unloadedThreadCount: readUnloadedThreadCount(members, threads),
-    });
-    Dialog.confirm({
-      title: plan.targetKind === "checkout" ? "Remove checkout" : "Remove project",
-      message: plan.confirmationMessage,
-      confirmText: plan.targetKind === "checkout" ? "Remove checkout" : "Remove project",
-      destructive: true,
-      onCancel: finishRemoval,
-      onConfirm: () => {
-        void (async () => {
-          setIsRemoving(true);
-          if (!checkRemovalAccess(members)) return;
-          for (const member of members) {
-            if (!checkRemovalAccess([member])) return;
-            const result = await deleteProject({
-              environmentId: member.environmentId,
-              input: { projectId: member.id, force: true },
-            });
-            if (result._tag === "Failure") {
-              if (!isAtomCommandInterrupted(result)) {
-                const error = squashAtomCommandFailure(result);
-                Dialog.alert(
-                  `Failed to remove "${member.title}"`,
-                  error instanceof Error ? error.message : "An error occurred.",
-                );
-              }
-              return;
-            }
-            await waitForComposerDraftsLoaded()
-              .then(() => {
-                for (const draftKey of findNewTaskDraftKeys(
-                  appAtomRegistry.get(composerDraftsAtom),
-                  {
-                    environmentId: member.environmentId,
-                    projectId: member.id,
-                  },
-                )) {
-                  clearComposerDraft(draftKey);
-                }
-              })
-              .catch((error) => {
-                console.warn("[project-removal] could not clear composer drafts", error);
-              });
-          }
-          // Nothing is left to show once the whole project is gone.
-          if (plan.targetKind === "project") props.onProjectRemoved(projectKey);
-        })().finally(finishRemoval);
+      environmentLabelById,
+      onRemoved: (targetKind) => {
+        // Nothing is left to show once the whole project is gone.
+        if (targetKind === "project") props.onProjectRemoved(projectKey);
       },
     });
   };
