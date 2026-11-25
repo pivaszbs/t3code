@@ -14,7 +14,17 @@ import {
   rememberMicrophones,
 } from "../../lib/microphonePriority";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
+import {
+  createGemmaLiveVoiceRecorder,
+  createGemmaVoiceTranscriber,
+  getGemmaModels,
+  isGemmaSupported,
+  type GemmaModelId,
+  type GemmaModelInfo,
+  type GemmaVoiceMode,
+} from "../../native/gemmaVoice";
 import { createVoiceRecorder } from "../../native/voiceRecorder";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom, updateMobilePreferencesAtom } from "../../state/preferences";
 import { getNativeShowcaseScene } from "../showcase/nativeShowcaseScene";
 import {
@@ -64,9 +74,58 @@ export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   read: () => getLocalVoiceTranscriber().catch(() => null),
 }).pipe(Atom.keepAlive);
 
+export const gemmaModelsAtom = Atom.writable<ReadonlyArray<GemmaModelInfo>, void>(
+  () => getGemmaModels(),
+  (ctx) => ctx.setSelf(getGemmaModels()),
+).pipe(Atom.keepAlive, Atom.withLabel("mobile:voice-input:gemma-models"));
+
+export function refreshGemmaModels(): void {
+  appAtomRegistry.set(gemmaModelsAtom, undefined);
+}
+
+export function resolveActiveGemmaKey(
+  preferences: {
+    readonly onDeviceVoiceEngine?: "apple" | GemmaModelId;
+    readonly gemmaVoiceMode?: GemmaVoiceMode;
+  },
+  models: ReadonlyArray<GemmaModelInfo>,
+): `${GemmaModelId}:${GemmaVoiceMode}` | null {
+  if (!isGemmaSupported()) return null;
+  if (preferences.onDeviceVoiceEngine === "apple") return null;
+  const mode: GemmaVoiceMode = preferences.gemmaVoiceMode ?? "intent";
+  if (preferences.onDeviceVoiceEngine) {
+    const selected = models.find(
+      (model) => model.id === preferences.onDeviceVoiceEngine && model.state === "installed",
+    );
+    return selected ? `${selected.id}:${mode}` : null;
+  }
+  const autoInstalled = models.find((model) => model.state === "installed");
+  return autoInstalled ? `${autoInstalled.id}:${mode}` : null;
+}
+
+export function parseActiveGemmaKey(
+  key: `${GemmaModelId}:${GemmaVoiceMode}` | null,
+): { readonly modelId: GemmaModelId; readonly mode: GemmaVoiceMode } | null {
+  if (!key) return null;
+  const separator = key.indexOf(":");
+  if (separator === -1) return null;
+  return {
+    modelId: key.slice(0, separator) as GemmaModelId,
+    mode: key.slice(separator + 1) as GemmaVoiceMode,
+  };
+}
+
+/** Encoded as a primitive string so unrelated preference edits never fire a change. */
+export const activeOnDeviceGemmaKeyAtom = Atom.make((get) => {
+  const preferencesResult = get(mobilePreferencesAtom);
+  const preferences = AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value : {};
+  return resolveActiveGemmaKey(preferences, get(gemmaModelsAtom));
+}).pipe(Atom.keepAlive, Atom.withLabel("mobile:voice-input:active-gemma"));
+
 const voiceInputAvailableAtom = Atom.make((get) => {
   const route = get(voiceRouteAtom);
   if (route) return route.transcriber !== null;
+  if (get(activeOnDeviceGemmaKeyAtom) !== null) return true;
   const transcriber = get(localVoiceTranscriberAtom);
   return transcriber !== null && transcriber !== "checking";
 });
@@ -89,11 +148,16 @@ const voiceInputAtom = Atom.make((get) => {
     void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
-    getDestination: () => (registry.get(voiceRouteAtom) === null ? "local" : "environment"),
+    getDestination: () => {
+      if (registry.get(voiceRouteAtom) !== null) return "environment";
+      return registry.get(activeOnDeviceGemmaKeyAtom) !== null ? "local-gemma" : "local";
+    },
     create: (destination) =>
-      destination === "local"
-        ? createVoiceRecorder(VOICE_RECORDING_OPTIONS)
-        : new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
+      destination === "local-gemma"
+        ? (createGemmaLiveVoiceRecorder() ?? createVoiceRecorder(VOICE_RECORDING_OPTIONS))
+        : destination === "local"
+          ? createVoiceRecorder(VOICE_RECORDING_OPTIONS)
+          : new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
     onStatus: (status: RecordingStatus) => {
       session.controller.handleRecorderStatus({
         isFinished: status.isFinished,
@@ -123,6 +187,8 @@ const voiceInputAtom = Atom.make((get) => {
     getTranscriber: () => {
       const route = registry.get(voiceRouteAtom);
       if (route) return route.transcriber;
+      const gemma = parseActiveGemmaKey(registry.get(activeOnDeviceGemmaKeyAtom));
+      if (gemma) return createGemmaVoiceTranscriber(gemma.modelId, gemma.mode);
       const transcriber = registry.get(localVoiceTranscriberAtom);
       return transcriber === "checking" ? null : transcriber;
     },
@@ -141,7 +207,9 @@ const voiceInputAtom = Atom.make((get) => {
       if (audioToken) await releaseAudioSession(audioToken);
       audioToken = null;
     },
-    deleteRecording: (uri) => new File(uri).delete(),
+    deleteRecording: (uri) => {
+      if (uri.startsWith("file://")) new File(uri).delete();
+    },
     sampleRecording: () => {
       const status = recorder.getStatus();
       return status?.isRecording
@@ -152,6 +220,7 @@ const voiceInputAtom = Atom.make((get) => {
     keepAwake: () => keepScreenAwake(`voice-input:${++keepAwakeSequence}`),
   });
   get.subscribe(voiceRouteAtom, () => session.controller.cancel());
+  get.subscribe(activeOnDeviceGemmaKeyAtom, () => session.controller.cancel());
   get.addFinalizer(() => {
     permission.dispose();
     session.dispose();

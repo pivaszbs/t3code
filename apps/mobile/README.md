@@ -93,6 +93,10 @@ T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code.dev \
 vp run ios:dev
 ```
 
+Set `T3CODE_IOS_PERSONAL_TEAM_ID` to your Personal Team ID when Xcode cannot find an account for the
+default team. These variables can live in the repo's `.env` to make them the default. Free accounts
+can install three apps per device, so reusing an installed app's bundle identifier updates it in place.
+
 Build and install a self-contained Release app that does not need Metro:
 
 ```bash

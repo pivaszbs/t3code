@@ -60,24 +60,35 @@ function createHarness(
 }
 
 describe("createLazyVoiceRecorder", () => {
-  it("switches between local live capture and an encoded file only for the next recording", async () => {
-    let destination: "local" | "environment" = "local";
+  it("switches between local live capture, gemma live capture, and an encoded file only for the next recording", async () => {
+    let destination: "local" | "local-gemma" | "environment" = "local";
     const local = createNativeRecorder("file:///local.pcm");
+    const gemmaLocal = createNativeRecorder("gemma-live://session-1");
     const nextLocal = createNativeRecorder("file:///next-local.pcm");
     const encoded = createNativeRecorder("file:///environment.m4a");
     const localRecorders = [local, nextLocal];
     const recorder = createLazyVoiceRecorder({
       getDestination: () => destination,
-      create: (mode) => (mode === "local" ? localRecorders.shift()! : encoded),
+      create: (mode) =>
+        mode === "local"
+          ? localRecorders.shift()!
+          : mode === "local-gemma"
+            ? gemmaLocal
+            : encoded,
       onStatus: () => {},
     });
     await recorder.prepareToRecordAsync();
-    destination = "environment";
+    destination = "local-gemma";
     expect(recorder.uri).toBe(local.prepared);
     await recorder.stop();
     await recorder.prepareToRecordAsync();
-    expect(recorder.uri).toBe(encoded.prepared);
+    expect(recorder.uri).toBe(gemmaLocal.prepared);
     expect(local.release).toHaveBeenCalledOnce();
+    destination = "environment";
+    await recorder.stop();
+    await recorder.prepareToRecordAsync();
+    expect(recorder.uri).toBe(encoded.prepared);
+    expect(gemmaLocal.release).toHaveBeenCalledOnce();
     destination = "local";
     await recorder.stop();
     await recorder.prepareToRecordAsync();

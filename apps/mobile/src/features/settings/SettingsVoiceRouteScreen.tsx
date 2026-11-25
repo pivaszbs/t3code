@@ -31,6 +31,8 @@ import {
 } from "../voice-input/voiceDestination";
 import { LocalModelChoice } from "./VoiceModelSection";
 import { CloudVoiceChoice } from "./CloudVoiceSection";
+import { OnDeviceGemmaSection } from "./OnDeviceGemmaSection";
+import { isGemmaSupported } from "../../native/gemmaVoice";
 import type { VoiceGrant } from "../voice-input/voiceGrantStorage";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
@@ -40,6 +42,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import {
+  activeOnDeviceGemmaKeyAtom,
   deviceMicrophoneOrder,
   localVoiceTranscriberAtom,
 } from "../voice-input/VoiceInputProvider";
@@ -206,6 +209,7 @@ function EnvironmentMethodSection({
 
 export function SettingsVoiceRouteScreen() {
   const transcriber = useAtomValue(localVoiceTranscriberAtom);
+  const activeGemmaKey = useAtomValue(activeOnDeviceGemmaKeyAtom);
   const grant = useAtomValue(voiceGrantAtom);
   const { environments, isReady } = useEnvironments();
   const grantEnvironment = grant
@@ -311,6 +315,13 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
+        {!grant && !sheetEnvironment && isGemmaSupported() ? (
+          <OnDeviceGemmaSection
+            appleAvailable={transcriber !== null}
+            preferences={AsyncResult.isSuccess(preferencesResult) ? preferencesResult.value : {}}
+            onSavePreferences={savePreferences}
+          />
+        ) : null}
         {hasEnvironmentVoiceCapture && methodEnvironment ? (
           <EnvironmentMethodSection
             environment={methodEnvironment}
@@ -321,7 +332,7 @@ export function SettingsVoiceRouteScreen() {
             }
           />
         ) : null}
-        {!grant && transcriber === null ? (
+        {!grant && transcriber === null && activeGemmaKey === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{UNAVAILABLE_EXPLANATION}</Text>
         ) : null}
         <SettingsSection title="Dictation">

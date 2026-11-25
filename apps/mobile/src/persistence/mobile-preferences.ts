@@ -133,6 +133,14 @@ const ThreadProject = Schema.Struct({
 });
 const isThreadProject = Schema.is(ThreadProject);
 
+export type OnDeviceVoiceEngine = "apple" | "gemma-4-e4b" | "gemma-4-e2b";
+export type GemmaVoiceMode = "intent" | "transcript";
+
+const isOnDeviceVoiceEngine = (value: unknown): value is OnDeviceVoiceEngine =>
+  value === "apple" || value === "gemma-4-e4b" || value === "gemma-4-e2b";
+const isGemmaVoiceMode = (value: unknown): value is GemmaVoiceMode =>
+  value === "intent" || value === "transcript";
+
 export interface Preferences {
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -167,6 +175,8 @@ export interface Preferences {
   readonly microphones?: ReadonlyArray<MicrophoneEntry>;
   /** Unset means on: finishing dictation in a thread composer sends the transcribed message. */
   readonly voiceAutoSend?: boolean;
+  readonly onDeviceVoiceEngine?: OnDeviceVoiceEngine;
+  readonly gemmaVoiceMode?: GemmaVoiceMode;
   readonly projectGroupingEnabled?: boolean;
   readonly projectGroupingMode?: SidebarProjectGroupingMode;
   readonly toolCallVisibility?: ToolCallVisibility;
@@ -258,6 +268,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     language?: string;
     microphones?: ReadonlyArray<MicrophoneEntry>;
     voiceAutoSend?: boolean;
+    onDeviceVoiceEngine?: OnDeviceVoiceEngine;
+    gemmaVoiceMode?: GemmaVoiceMode;
     projectGroupingEnabled?: boolean;
     projectGroupingMode?: SidebarProjectGroupingMode;
     toolCallVisibility?: ToolCallVisibility;
@@ -382,6 +394,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     });
   }
   if (typeof parsed.voiceAutoSend === "boolean") preferences.voiceAutoSend = parsed.voiceAutoSend;
+  if (isOnDeviceVoiceEngine(parsed.onDeviceVoiceEngine)) {
+    preferences.onDeviceVoiceEngine = parsed.onDeviceVoiceEngine;
+  }
+  if (isGemmaVoiceMode(parsed.gemmaVoiceMode)) {
+    preferences.gemmaVoiceMode = parsed.gemmaVoiceMode;
+  }
   if (typeof parsed.projectGroupingEnabled === "boolean") {
     preferences.projectGroupingEnabled = parsed.projectGroupingEnabled;
   }
