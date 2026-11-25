@@ -10,6 +10,7 @@ import {
   timelineHasEphemeralPreviewUrls,
 } from "../ChatView.logic";
 import { MessagesTimeline } from "./MessagesTimeline";
+import { useThreadScrollNotifyReady } from "./ThreadScrollSwitch";
 
 /**
  * The timeline with the streamed text. ChatView reads the thread through its quiet
@@ -35,6 +36,7 @@ export function ThreadTimeline({
   syncing: boolean;
   detailLoading: boolean;
 }) {
+  const notifyScrollSwitchReady = useThreadScrollNotifyReady();
   const visibleTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
   const serverEntries = useIncrementalTimelineEntries(activeThreadKey, {
     ...entriesInput,
@@ -54,5 +56,12 @@ export function ThreadTimeline({
     }
     rememberReadyThreadTimeline({ threadKey: activeThreadKey, entries });
   }, [activeThreadKey, detailLoading, entries]);
-  return <MessagesTimeline {...timelineProps} timelineEntries={displayedEntries} />;
+  const onTimelineReady = timelineProps.onTimelineReady ?? notifyScrollSwitchReady;
+  return (
+    <MessagesTimeline
+      {...timelineProps}
+      {...(onTimelineReady === undefined ? {} : { onTimelineReady })}
+      timelineEntries={displayedEntries}
+    />
+  );
 }

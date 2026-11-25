@@ -40,7 +40,6 @@ import {
   EyeIcon,
   type LucideIcon,
   MessagesSquareIcon,
-  Redo2Icon,
   PencilIcon,
   LinkIcon,
 } from "lucide-react";
@@ -1105,12 +1104,11 @@ function UserMessageIntentMarker({
       <TooltipTrigger
         render={
           <div
-            className="me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground"
+            className="me-1 cursor-default text-xs leading-none text-muted-foreground select-none"
             data-user-message-intent={intent}
           />
         }
       >
-        <Redo2Icon aria-hidden="true" className="size-3" />
         {unread ? "Steer · waiting to be read" : "Steer"}
       </TooltipTrigger>
       <TooltipPopup side="top">

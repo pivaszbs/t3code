@@ -316,6 +316,7 @@ interface MessagesTimelineProps {
   onViewportAttach?: (viewport: TimelineViewport) => () => void;
   /** The footer's content grew, such as a new queued turn or status line. */
   onFooterGrow?: () => void;
+  onTimelineReady?: (threadKey: string) => void;
   findOpen?: boolean;
   hideEmptyPlaceholder?: boolean;
   /** Composer space to center the empty state against; held steady through collapse. */
@@ -414,6 +415,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   liveFollowEnabled,
   onViewportAttach,
   onFooterGrow,
+  onTimelineReady,
   hideEmptyPlaceholder = false,
   emptyPlaceholderInset,
   topFadeEnabled = false,
@@ -785,6 +787,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     parentThreadLink === null &&
     historyControls === undefined &&
     footer === null;
+  const timelineVisualReady =
+    (showsEmptyState && !hideEmptyPlaceholder) ||
+    (!showsEmptyState && settlingListIdentity !== listIdentityKey && !restoringThreadPosition);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- notifies any active scroll/swipe thread switch in the commit where the destination timeline has laid out
+  useLayoutEffect(() => {
+    if (timelineVisualReady) onTimelineReady?.(listIdentityKey);
+  }, [listIdentityKey, onTimelineReady, timelineVisualReady]);
   const [listOpening, setListOpening] = useState<TimelineListOpening>(() =>
     nextListOpening({ mounted: false }, !showsEmptyState, listIdentityKey),
   );
