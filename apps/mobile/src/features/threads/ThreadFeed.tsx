@@ -46,6 +46,12 @@ import {
 } from "./worktree-setup-card";
 import * as Haptics from "expo-haptics";
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
+import {
+  ThreadPullToNextHint,
+  threadFeedOverscroll,
+  useNotifyThreadFeedReady,
+  useThreadPullToNextRelease,
+} from "./ThreadPullToNext";
 import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
@@ -163,6 +169,7 @@ import {
   type SentImageHandoff,
 } from "../../lib/sentImageHandoff";
 import { messageImageGallery } from "./messageImageGallery";
+import { MessageMediaCard } from "./MessageMediaScreen";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
@@ -2528,6 +2535,14 @@ function renderFeedEntry(
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
+        {message.streaming ? null : (
+          <MessageMediaCard
+            environmentId={props.environmentId}
+            threadId={props.threadId}
+            workspaceRoot={props.workspaceRoot}
+            message={message}
+          />
+        )}
         {showAssistantMeta && message.checkpointSummary ? (
           <TurnDiffStat
             checkpoint={message.checkpointSummary}
@@ -2866,6 +2881,16 @@ const DISCLOSURE_DETAIL_DELAY_MS = 135;
 const DISCLOSURE_DETAIL_FADE_MS = 70;
 const unsubscribeNothing = () => {};
 
+/** How far an iOS bounce has pulled the content past its end. */
+function feedOverscrollPastEnd(event: NativeScrollEvent): number {
+  const { contentOffset, contentSize, layoutMeasurement, contentInset } = event;
+  const maxOffset = Math.max(
+    contentSize.height + (contentInset?.bottom ?? 0) - layoutMeasurement.height,
+    -(contentInset?.top ?? 0),
+  );
+  return Math.max(0, contentOffset.y - maxOffset);
+}
+
 function feedContentEnd(state: ReturnType<LegendListRef["getState"]>): number | undefined {
   const last = state.data.length - 1;
   if (last < 0) return undefined;
@@ -2943,9 +2968,15 @@ const THREAD_FEED_MAINTAIN_SCROLL_AT_END = {
   on: { dataChange: true, itemLayout: true, layout: true },
 } as const;
 
-// A thread switch remounts the feed. Starting from the last split pane's size lays rows out once,
-// instead of at width 0 and again when the new feed's own layout reports the same width.
-let lastSplitViewport: { windowWidth: number; width: number; height: number } | null = null;
+// A thread switch remounts the feed. Starting from the last viewport's size lets LegendList
+// lay out and scroll to the end on its initial render instead of waiting for native onLayout.
+let lastFeedViewport: {
+  splitLayout: boolean;
+  windowWidth: number;
+  windowHeight: number;
+  width: number;
+  height: number;
+} | null = null;
 
 export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const formatMessageTime = useMessageTimeFormatter();
@@ -2977,7 +3008,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const { themeAppearance } = useAppearancePreferences();
   const copyFeedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headerMaterialVisibleRef = useRef(false);
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const { appearance } = useAppearancePreferences();
   const workRowSizing = deriveThreadWorkLogSizing({
     baseFontSize: appearance.baseFontSize,
@@ -2985,15 +3016,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   });
   const settledPaneWidth = useWorkspaceSettledContentWidth();
   const splitLayout = (props.layoutVariant ?? "compact") !== "compact";
-  const [initialSplitViewport] = useState(() =>
-    splitLayout && lastSplitViewport?.windowWidth === windowWidth ? lastSplitViewport : null,
+  const [initialViewport] = useState(() =>
+    lastFeedViewport !== null &&
+    lastFeedViewport.splitLayout === splitLayout &&
+    lastFeedViewport.windowWidth === windowWidth &&
+    lastFeedViewport.windowHeight === windowHeight
+      ? lastFeedViewport
+      : null,
   );
-  const [measuredViewportWidth, setViewportWidth] = useState(() =>
-    splitLayout ? (initialSplitViewport?.width ?? 0) : windowWidth,
+  const [measuredViewportWidth, setViewportWidth] = useState(
+    () => initialViewport?.width ?? (splitLayout ? 0 : windowWidth),
   );
   const viewportWidth =
     settledPaneWidth !== null ? Math.round(settledPaneWidth) : measuredViewportWidth;
-  const [viewportHeight, setViewportHeight] = useState(() => initialSplitViewport?.height ?? 0);
+  const [viewportHeight, setViewportHeight] = useState(() => initialViewport?.height ?? 0);
   const [disclosureLayout, setDisclosureLayout] = useState<DisclosureLayout | null>(null);
   const disclosureMotionRef = useRef<DisclosureLayout | null>(null);
   const disclosureMotionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -3604,22 +3640,44 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   // still leave it hundreds of points short of the end; isAtEnd stays true through that.
   const settling = props.feed.length > 0 && landedListKey !== feedThreadKey;
   const landingFallback = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reportMetrics = (ready: boolean) => {
+  const notifyThreadFeedReady = useNotifyThreadFeedReady();
+  const feedVisuallyReady =
+    props.contentPresentation.kind === "unavailable" ||
+    (props.contentPresentation.kind === "ready" && !settling);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- notifies any active swipe/pull transition in the commit where the feed becomes visible
+  useLayoutEffect(() => {
+    if (feedVisuallyReady) notifyThreadFeedReady?.(feedThreadKey);
+  }, [feedVisuallyReady, feedThreadKey, notifyThreadFeedReady]);
+  const reportMetrics = (ready: boolean): boolean => {
     const state = listRef.current?.getState();
-    if (!state) return;
+    if (!state) return false;
+    let landedNow = false;
     if (
       settling &&
       ready &&
-      (state.distanceFromEnd <= 2 || !state.isFollowingEnd || props.jumpToMessageId)
+      (state.distanceFromEnd <= 6 || !state.isFollowingEnd || props.jumpToMessageId)
     ) {
+      landedNow = true;
+      if (landingFallback.current !== null) {
+        clearTimeout(landingFallback.current);
+        landingFallback.current = null;
+      }
       setLandedListKey(feedThreadKey);
     }
     // Offset 0 before the first positioning, and the gaps while rows measure in, are not the
     // user leaving the end; only a scroll away stops end following.
     onIsAtEndChange?.(settling || state.isAtEnd || state.isFollowingEnd);
+    return landedNow;
   };
   const handleMetricsChange = () => reportMetrics(loadedListKey === feedThreadKey);
+  const onMetricsChange = useEffectEvent(() => handleMetricsChange());
+  const releasePullToNext = useThreadPullToNextRelease();
+  const handleScrollEndDrag = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    releasePullToNext?.(feedOverscrollPastEnd(event.nativeEvent));
+  };
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const overscroll = feedOverscrollPastEnd(event.nativeEvent);
+    if (overscroll > 0 || threadFeedOverscroll.get() > 0) threadFeedOverscroll.set(overscroll);
     reportHeaderMaterialVisibility(
       event.nativeEvent.contentOffset.y + (usesNativeAutomaticInsets ? barInset : 0) > 6,
     );
@@ -3629,18 +3687,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   useLayoutEffect(() => {
     const state = listRef.current?.getState();
     if (!state) return;
-    handleMetricsChange();
+    onMetricsChange();
     const stops = [
-      state.listen("isAtEnd", handleMetricsChange),
-      state.listen("isFollowingEnd", handleMetricsChange),
-      state.listen("totalSize", handleMetricsChange),
-      state.listen("footerSize", handleMetricsChange),
-      state.listen("headerSize", handleMetricsChange),
+      state.listen("isAtEnd", onMetricsChange),
+      state.listen("isFollowingEnd", onMetricsChange),
+      state.listen("totalSize", onMetricsChange),
+      state.listen("footerSize", onMetricsChange),
+      state.listen("headerSize", onMetricsChange),
     ];
     return () => {
       for (const stop of stops) stop();
     };
-  }, [listRef, handleMetricsChange]);
+  }, [listRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the landing fallback timer when the feed unmounts
   useEffect(
     () => () => {
@@ -3733,7 +3791,15 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const handleViewportLayout = (event: LayoutChangeEvent) => {
     const nextWidth = Math.round(event.nativeEvent.layout.width);
     const nextHeight = Math.round(event.nativeEvent.layout.height);
-    if (splitLayout) lastSplitViewport = { windowWidth, width: nextWidth, height: nextHeight };
+    if (nextWidth > 0 && nextHeight > 0) {
+      lastFeedViewport = {
+        splitLayout,
+        windowWidth,
+        windowHeight,
+        width: nextWidth,
+        height: nextHeight,
+      };
+    }
     setViewportWidth((current) => (Math.abs(current - nextWidth) > 1 ? nextWidth : current));
     setViewportHeight((current) => (Math.abs(current - nextHeight) > 1 ? nextHeight : current));
   };
@@ -4173,13 +4239,20 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             initialScrollAtEnd
             onReady={() => {
               setLoadedListKey(feedThreadKey);
-              reportMetrics(true);
-              // Never leave the feed hidden if end following stalls short of the end.
-              landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
+              const landedNow = reportMetrics(true);
+              if (!landedNow && landedListKey !== feedThreadKey) {
+                if (landingFallback.current !== null) clearTimeout(landingFallback.current);
+                // Never leave the feed hidden if end following stalls short of the end.
+                landingFallback.current = setTimeout(() => {
+                  landingFallback.current = null;
+                  setLandedListKey(feedThreadKey);
+                }, 350);
+              }
             }}
             onLayout={handleMetricsChange}
             onItemSizeChanged={handleItemSizeChanged}
             onScroll={handleScroll}
+            onScrollEndDrag={handleScrollEndDrag}
             scrollEventThrottle={16}
             ListHeaderComponent={
               <>
@@ -4200,22 +4273,21 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               </>
             }
             ListFooterComponent={
-              props.pendingHandoff || props.statusLines?.length ? (
-                <>
-                  {props.pendingHandoff ? (
-                    <ThreadHandoffDivider
-                      environmentId={props.environmentId}
-                      endpoints={props.pendingHandoff}
-                      iconColor={iconSubtleColor}
-                      surfaceColor={screenColor}
-                      label="Context handoff pending"
-                    />
-                  ) : null}
-                  {props.statusLines?.map((line) => (
-                    <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
-                  ))}
-                </>
-              ) : null
+              <View>
+                {props.pendingHandoff ? (
+                  <ThreadHandoffDivider
+                    environmentId={props.environmentId}
+                    endpoints={props.pendingHandoff}
+                    iconColor={iconSubtleColor}
+                    surfaceColor={screenColor}
+                    label="Context handoff pending"
+                  />
+                ) : null}
+                {props.statusLines?.map((line) => (
+                  <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
+                ))}
+                {Platform.OS === "ios" ? <ThreadPullToNextHint /> : null}
+              </View>
             }
             contentContainerStyle={{
               ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),

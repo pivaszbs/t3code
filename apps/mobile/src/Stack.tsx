@@ -50,6 +50,7 @@ import {
 import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRouteScreen";
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
+import { MessageMediaScreen } from "./features/threads/MessageMediaScreen";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {
@@ -704,6 +705,11 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: AttachmentFileScreen,
       linking: `${THREAD_LINKING_PREFIX}/attachments/:attachmentId`,
       options: pageRoute({ header: "solid" }),
+    }),
+    ThreadMessageMedia: createNativeStackScreen({
+      screen: MessageMediaScreen,
+      linking: `${THREAD_LINKING_PREFIX}/media/:messageId`,
+      options: pageRoute({ title: "Media" }),
     }),
     ThreadSettingsSheet: createNativeStackScreen({
       screen: ExistingThreadSettingsRouteScreen,

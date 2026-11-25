@@ -84,6 +84,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -158,6 +159,7 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useNotifyThreadFeedReady } from "./ThreadPullToNext";
 import { threadStreamHaptics } from "./threadStreamHaptics";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -1140,6 +1142,12 @@ function ThreadDetailBody(
     }
   };
   const showContent = props.showContent ?? true;
+  const notifyThreadFeedReady = useNotifyThreadFeedReady();
+  const hasDraftOrHiddenContent = Boolean(props.draftMode) || !showContent;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- notifies any active swipe/pull transition when the detail body has no feed to wait on
+  useLayoutEffect(() => {
+    if (hasDraftOrHiddenContent) notifyThreadFeedReady?.(selectedThreadKey);
+  }, [hasDraftOrHiddenContent, notifyThreadFeedReady, selectedThreadKey]);
   // Showing the thread counts as viewing it, before its live shell arrives too.
   useAtomMount(
     threadVisitTracker(

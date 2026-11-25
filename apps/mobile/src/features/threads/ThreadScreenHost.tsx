@@ -10,6 +10,7 @@ import { View } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
+import { ThreadPullToNextProvider } from "./ThreadPullToNext";
 
 type ThreadScreenContent =
   | { readonly props: ThreadDetailScreenProps }
@@ -55,7 +56,9 @@ export function ThreadScreenHost({ children }: { readonly children: ReactNode })
     <ThreadScreenContext.Provider value={store}>
       {children}
       <View className="flex-1 bg-screen android:bg-header">
-        <ThreadScreenOutlet />
+        <ThreadPullToNextProvider>
+          <ThreadScreenOutlet />
+        </ThreadPullToNextProvider>
       </View>
     </ThreadScreenContext.Provider>
   );

@@ -30,5 +30,14 @@
   "79b768229c9ef672": "Maintenance",
   "54b188d65247e42f": "Labs",
   "f41ea186c275b56e": "About",
-  "2a546119bf3879ee": "Archive"
+  "2a546119bf3879ee": "Archive",
+  "3c94449e445f3fb2": "1 image",
+  "326bcd92ce1507b6": "{count} images",
+  "a745ac99996fcb5c": "1 video",
+  "2c166e43c31151ac": "{count} videos",
+  "614a7349e6cda444": "Open media: {summary}",
+  "f78854a4d992e64f": "This message has no images or videos.",
+  "169c47b517da71bc": "Image",
+  "d6dc32a5377f4782": "Nothing to look at",
+  "26dc9ce2c25fc572": "No other open threads"
 }

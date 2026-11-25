@@ -3,7 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { FilePreviewItem } from "../components/ui/FilePreviewModal.types";
 import type { DraftComposerAttachment } from "./composerImages";
 import { composerImageGallery } from "./composerImageGallery";
-import { messageImageGallery } from "../features/threads/messageImageGallery";
+import { messageImageGallery, messageMediaItems } from "../features/threads/messageImageGallery";
 import { filePreviewGallery, filePreviewKey } from "./filePreviewGallery";
 
 vi.mock("./uuid", () => ({}));
@@ -86,5 +86,33 @@ describe("image preview groups", () => {
     };
     expect(filePreviewKey(a)).toBe(filePreviewKey(b));
     expect(filePreviewGallery(b, [a])).toEqual([b]);
+  });
+
+  it("captions message media by alt text, its own line, or the heading above", () => {
+    const context = {
+      environmentId: EnvironmentId.make("test"),
+      threadId: ThreadId.make("thread"),
+      workspaceRoot: "/repo",
+    };
+    const items = messageMediaItems(
+      {
+        text: [
+          "**Money, top:** ![](shots/top.png)",
+          "## Categories",
+          "![](shots/categories.png)",
+          "![Checkout run](shots/run.mp4)",
+          "![](shots/top.png)",
+        ].join("\n\n"),
+      },
+      context,
+    );
+    expect(items.map(({ kind, caption }) => ({ kind, caption }))).toEqual([
+      { kind: "image", caption: "Money, top" },
+      { kind: "image", caption: "Categories" },
+      { kind: "video", caption: "Checkout run" },
+    ]);
+    expect(messageImageGallery({ text: "![](shots/top.png)" }, context)).toEqual([
+      items[0]!.source,
+    ]);
   });
 });
