@@ -4,6 +4,7 @@ import {
   markdownHtmlContent,
   markdownWithHtml,
   markdownWithFileEmbeds,
+  markdownWithStandaloneMedia,
   parseMarkdownDocument,
   type MarkdownNode,
 } from "./markdownDocument";
@@ -406,4 +407,20 @@ it("keeps backslashes in drive paths in mobile Markdown prose", () => {
   expect(parseMarkdownDocument(String.raw`${path} Then \*this\*.`).children).toMatchObject([
     { type: "paragraph", children: [{ type: "text", value: `${path} Then *this*.` }] },
   ]);
+});
+
+it("moves local media beside text onto its own line, leaving remote badges inline", () => {
+  expect(markdownWithStandaloneMedia("**Money, top** ![](shots/top.png)\n\nDone.")).toBe(
+    "**Money, top** \n\n![](shots/top.png)\n\n\n\nDone.",
+  );
+  expect(markdownWithStandaloneMedia("## Run ![clip](/tmp/run.mp4)")).toBe(
+    "## Run \n\n![clip](/tmp/run.mp4)\n\n",
+  );
+  for (const unchanged of [
+    "Build ![ci](https://img.shields.io/badge/ci-passing-green)",
+    "![](shots/top.png)",
+    "- step ![](shots/top.png)",
+    "Title ![](shots/top.png)\n===",
+  ])
+    expect(markdownWithStandaloneMedia(unchanged)).toBe(unchanged);
 });

@@ -562,3 +562,26 @@ export function markdownWithFileEmbeds(
   parts.push(markdown.slice(offset));
   return { markdown: parts.join(""), fileHrefs };
 }
+
+const REMOTE_OR_INLINE_URL = /^(?!file:)[a-z][a-z0-9+.-]*:/i;
+
+/** Agents write `**Step** ![](shot.png)`; native text draws that image glyph-sized, so give local media its own block. */
+export function markdownWithStandaloneMedia(markdown: string): string {
+  if (!markdown.includes("![")) return markdown;
+  const edits: MarkdownEdit[] = [];
+  for (const block of parser.parse(markdown).children) {
+    if (block.type !== "paragraph" && block.type !== "heading") continue;
+    if (block.children.length < 2) continue;
+    const blockStart = block.position?.start.offset;
+    if (block.type === "heading" && (blockStart === undefined || markdown[blockStart] !== "#"))
+      continue;
+    for (const child of block.children) {
+      if (child.type !== "image" || REMOTE_OR_INLINE_URL.test(child.url)) continue;
+      const start = child.position?.start.offset;
+      const end = child.position?.end.offset;
+      if (start === undefined || end === undefined) continue;
+      edits.push({ start, end, content: `\n\n${markdown.slice(start, end)}\n\n` });
+    }
+  }
+  return applyMarkdownEdits(markdown, edits);
+}
