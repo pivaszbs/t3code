@@ -690,6 +690,10 @@ type ThreadSettingsProviderCatalog = {
 
 type ThreadSettingsCatalogItem =
   | {
+      readonly kind: "favorites";
+      readonly key: "favorites";
+    }
+  | {
       readonly kind: "provider";
       readonly key: string;
       readonly provider: ThreadSettingsProviderCatalog;
@@ -765,7 +769,32 @@ function ThreadSettingsProviderListHeader(props: {
 function buildThreadSettingsCatalogItems(
   session: ThreadSettingsSessionValue,
 ): ReadonlyArray<ThreadSettingsCatalogItem> {
-  return session.providerGroups.flatMap((group) => {
+  const isUnfiltered = session.providerFilter === null && session.searchQuery.trim().length === 0;
+  // The unfiltered list pulls every favorite into one section above the provider sections.
+  const favoriteModels = isUnfiltered
+    ? session.providerGroups.flatMap((group) =>
+        group.models
+          .filter((model) => session.favoriteKeys.has(model.key))
+          .map((model) => ({
+            ...model,
+            subtitle: [group.providerLabel, model.subtitle].filter(Boolean).join(" · "),
+          })),
+      )
+    : [];
+  const favoriteItems: ReadonlyArray<ThreadSettingsCatalogItem> =
+    favoriteModels.length === 0
+      ? []
+      : [
+          { kind: "favorites", key: "favorites" },
+          ...favoriteModels.map((option, index) => ({
+            kind: "model" as const,
+            key: `model:${option.key}`,
+            option,
+            isFirst: index === 0,
+            isLast: index === favoriteModels.length - 1,
+          })),
+        ];
+  const providerItems = session.providerGroups.flatMap((group) => {
     if (
       session.providerFilter !== null &&
       session.providerFilter !== FAVORITES_PROVIDER_FILTER &&
@@ -786,8 +815,9 @@ function buildThreadSettingsCatalogItems(
     const visibleModels = favoritesFirst(
       catalogModels.filter(
         (model) =>
-          (session.providerFilter !== FAVORITES_PROVIDER_FILTER ||
-            session.favoriteKeys.has(model.key)) &&
+          (session.providerFilter === FAVORITES_PROVIDER_FILTER
+            ? session.favoriteKeys.has(model.key)
+            : !isUnfiltered || !session.favoriteKeys.has(model.key)) &&
           modelMatchesCatalogQuery({
             model,
             providerLabel: group.providerLabel,
@@ -804,7 +834,7 @@ function buildThreadSettingsCatalogItems(
       return [];
     }
     const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
-    const containsAppliedSelection = group.models.some(session.isApplied);
+    const containsAppliedSelection = visibleModels.some(session.isApplied);
     const isNarrowed = session.providerFilter !== null || session.searchQuery.trim().length > 0;
     const collapsible = !isNarrowed;
     const collapsed = providerSectionIsCollapsed({
@@ -846,6 +876,7 @@ function buildThreadSettingsCatalogItems(
         : []),
     ];
   });
+  return [...favoriteItems, ...providerItems];
 }
 
 function ThreadSettingsOptionsItem(props: {
@@ -1001,7 +1032,22 @@ function ThreadSettingsMainContent(props: {
     const item = itemProps.item;
     let content: ReactNode;
 
-    if (item.kind === "provider") {
+    if (item.kind === "favorites") {
+      content = (
+        <View
+          accessibilityRole="header"
+          className="mx-4 min-h-9 flex-row items-center gap-2 px-1 pt-1"
+        >
+          <SymbolView
+            name="star.fill"
+            size={13}
+            tintColorClassName="accent-icon"
+            type="monochrome"
+          />
+          <Text className="text-sm font-t3-medium text-foreground-muted">Favorites</Text>
+        </View>
+      );
+    } else if (item.kind === "provider") {
       content = <ThreadSettingsProviderListHeader provider={item.provider} />;
     } else if (item.kind === "model") {
       content = (
@@ -1219,6 +1265,7 @@ function ThreadSettingsModelsScreen() {
     compactToolbar: true,
   };
   const searchToolbarInset = useSearchToolbarInset(search);
+  const favoritesOnly = session.providerFilter === FAVORITES_PROVIDER_FILTER;
   const providerFilters = [
     { id: "all-providers", title: "All providers", value: null },
     { id: "favorites", title: "Favorites", value: FAVORITES_PROVIDER_FILTER },
@@ -1236,6 +1283,15 @@ function ThreadSettingsModelsScreen() {
         onClose={presentation.onClose}
         closeAccessibilityLabel="Cancel thread settings"
         search={search}
+        actions={[
+          {
+            accessibilityLabel: favoritesOnly ? "Show all models" : "Show only favorites",
+            icon: favoritesOnly ? "star.fill" : "star",
+            selected: favoritesOnly,
+            onPress: () =>
+              session.setProviderFilter(favoritesOnly ? null : FAVORITES_PROVIDER_FILTER),
+          },
+        ]}
         menus={[
           {
             title: "Model filters",
