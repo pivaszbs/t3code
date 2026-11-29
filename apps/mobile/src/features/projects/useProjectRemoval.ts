@@ -1,3 +1,4 @@
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,
@@ -5,9 +6,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShells } from "../../state/entities";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
@@ -31,6 +34,7 @@ export interface ConfirmRemoveProjectMembersOptions {
 }
 
 export function useProjectRemoval() {
+  const gt = useGT();
   const [isRemoving, setIsRemoving] = useState(false);
   const removalPending = useRef(false);
   const threads = useThreadShells();
@@ -56,8 +60,12 @@ export function useProjectRemoval() {
     if (!denied) return true;
     const environmentLabel = environmentLabelById.get(denied.environmentId);
     Dialog.alert(
-      "Failed to remove project",
-      `This connection cannot change projects in ${environmentLabel ?? "this environment"}.`,
+      gt("Failed to remove project"),
+      environmentLabel
+        ? gt("This connection cannot change projects in {environment}.", {
+            environment: environmentLabel,
+          })
+        : gt("This connection cannot change projects in this environment."),
     );
     return false;
   };
@@ -73,22 +81,25 @@ export function useProjectRemoval() {
     } = options;
     if (!checkRemovalAccess(members, environmentLabelById) || !startRemoval()) return;
 
-    const plan = planProjectRemoval({
-      members: members.map((member) => ({
-        ...member,
-        environmentLabel: environmentLabelById.get(member.environmentId),
-      })),
-      groupMemberCount,
-      hasOtherMembers,
-      displayName,
-      threads,
-      unloadedThreadCount: readUnloadedThreadCount(members, threads),
-    });
+    const plan = planProjectRemoval(
+      {
+        members: members.map((member) => ({
+          ...member,
+          environmentLabel: environmentLabelById.get(member.environmentId),
+        })),
+        groupMemberCount,
+        hasOtherMembers,
+        displayName,
+        threads,
+        unloadedThreadCount: readUnloadedThreadCount(members, threads),
+      },
+      m,
+    );
 
     Dialog.confirm({
-      title: plan.targetKind === "checkout" ? "Remove checkout" : "Remove project",
+      title: plan.targetKind === "checkout" ? gt("Remove checkout") : gt("Remove project"),
       message: plan.confirmationMessage,
-      confirmText: plan.targetKind === "checkout" ? "Remove checkout" : "Remove project",
+      confirmText: plan.targetKind === "checkout" ? gt("Remove checkout") : gt("Remove project"),
       destructive: true,
       onCancel: finishRemoval,
       onConfirm: () => {
@@ -105,8 +116,10 @@ export function useProjectRemoval() {
               if (!isAtomCommandInterrupted(result)) {
                 const error = squashAtomCommandFailure(result);
                 Dialog.alert(
-                  `Failed to remove "${member.title}"`,
-                  error instanceof Error ? error.message : "An error occurred.",
+                  gt('Failed to remove "{project}"', { project: member.title }),
+                  error instanceof Error
+                    ? (errorDisplayMessage(error, m) ?? error.message)
+                    : gt("An error occurred."),
                 );
               }
               return;

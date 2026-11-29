@@ -33,6 +33,10 @@ const STATUS_PRIORITY: Record<DraftProjectWorkingStatus, number> = {
   failed: 5,
   limited: 6,
   ready: 7,
+  // An unreachable environment says nothing about the thread's own work, so it ranks last.
+  connecting: 8,
+  reconnecting: 9,
+  offline: 10,
 };
 
 function parseMs(iso: string | null | undefined): number {

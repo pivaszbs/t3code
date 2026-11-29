@@ -1,3 +1,5 @@
+import { useGT, useMessages } from "gt-react-native";
+
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import {
@@ -25,6 +27,8 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane, startNewTask } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
@@ -35,7 +39,7 @@ export function ThreadHeader(props: {
       : null,
     props.threadCwd ?? null,
   );
-  const baseTerminalMenu = threadTerminalMenu(props.gitControls);
+  const baseTerminalMenu = threadTerminalMenu(props.gitControls, m);
   const terminalMenu: AppBarMenu | null =
     baseTerminalMenu === null || props.draft
       ? baseTerminalMenu
@@ -45,9 +49,9 @@ export function ThreadHeader(props: {
             ...baseTerminalMenu.items,
             {
               id: "run-on-phone",
-              title: "Run on this phone",
+              title: gt("Run on this phone"),
               icon: "iphone",
-              subtitle: "Live from Metro, or as a native build",
+              subtitle: gt("Live from Metro, or as a native build"),
               disabled: !props.gitControls.canOperateTerminal,
               onPress: () => void runOnPhone(),
             },
@@ -57,7 +61,7 @@ export function ThreadHeader(props: {
   const actions: AppBarAction[] = props.hasThreadCwd
     ? [
         {
-          accessibilityLabel: filesVisible ? "Close files" : "Open files",
+          accessibilityLabel: filesVisible ? gt("Close files") : gt("Open files"),
           icon: "folder",
           selected: filesVisible,
           disabled: !props.gitControls.canOpenFiles,
@@ -77,7 +81,7 @@ export function ThreadHeader(props: {
       backInSplitView={
         props.onReturnToThread
           ? {
-              accessibilityLabel: "Return to chat",
+              accessibilityLabel: gt("Return to chat"),
               icon: "chevron.left",
               onPress: props.onReturnToThread,
             }

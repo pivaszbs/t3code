@@ -6,6 +6,7 @@ import type {
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { T, useGT } from "gt-react";
 import { ArrowUpIcon, Loader2Icon } from "lucide-react";
 import {
   createContext,
@@ -986,6 +987,7 @@ export function ThreadScrollTimelineShift(props: { readonly children: ReactNode 
 }
 
 export function ThreadScrollPullHint(props: { readonly bottomOffset: number }) {
+  const gt = useGT();
   const actions = use(ThreadScrollSwitchActionsContext);
   const hint = use(ThreadScrollSwitchHintContext);
   if (!hint?.enabled) return null;
@@ -1004,8 +1006,12 @@ export function ThreadScrollPullHint(props: { readonly bottomOffset: number }) {
     >
       {hint.next === null ? (
         <div className="flex flex-col items-center gap-0.5 rounded-2xl border border-border/60 bg-background/90 px-4 py-2 text-center shadow-sm backdrop-blur-sm">
-          <span className="text-xs font-medium text-foreground">Nothing to look at</span>
-          <span className="text-2xs text-muted-foreground">No other open threads</span>
+          <span className="text-xs font-medium text-foreground">
+            <T>Nothing to look at</T>
+          </span>
+          <span className="text-2xs text-muted-foreground">
+            <T>No other open threads</T>
+          </span>
         </div>
       ) : (
         <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-border/60 bg-background/92 px-3.5 py-2 shadow-sm backdrop-blur-sm">
@@ -1021,7 +1027,7 @@ export function ThreadScrollPullHint(props: { readonly bottomOffset: number }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-2xs text-muted-foreground">
-              {hint.armed ? "Release to open" : "Scroll more for next thread"}
+              {hint.armed ? gt("Release to open") : gt("Scroll more for next thread")}
             </p>
             <p className="truncate text-xs font-medium text-foreground">{hint.next.title}</p>
             {hint.next.projectTitle ? (

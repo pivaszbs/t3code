@@ -778,10 +778,10 @@ function PullToNextHint() {
       <View style={styles.hintLabels}>
         <Text className="text-xs text-foreground-muted">
           {armed
-            ? "Release to open"
+            ? gt("Release to open")
             : next.unread
-              ? "Swipe up for next unread thread"
-              : "Swipe up for next thread"}
+              ? gt("Swipe up for next unread thread")
+              : gt("Swipe up for next thread")}
         </Text>
         <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
           {next.title}

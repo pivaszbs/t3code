@@ -159,6 +159,7 @@ function makeShell(options: {
     linkOrigin: null,
     delegatedFrom: null,
     activeProviderThreadId: null,
+    workflowRun: null,
     latestRun: null,
     runtime: working
       ? {

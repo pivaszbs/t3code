@@ -1,4 +1,6 @@
 import type { PhoneRunTarget } from "@t3tools/contracts";
+import { msg } from "gt-react-native";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export interface PhoneRunLink {
   readonly label: string;
@@ -6,7 +8,10 @@ export interface PhoneRunLink {
 }
 
 /** Ways this phone can open a tunneled Metro server: its development build first, then Expo Go. */
-export function phoneRunLinks(target: PhoneRunTarget): ReadonlyArray<PhoneRunLink> {
+export function phoneRunLinks(
+  target: PhoneRunTarget,
+  resolve: MessageResolver = m,
+): ReadonlyArray<PhoneRunLink> {
   if (target.publicUrl === null) return [];
   const origin = new URL(target.publicUrl);
   return [
@@ -14,14 +19,17 @@ export function phoneRunLinks(target: PhoneRunTarget): ReadonlyArray<PhoneRunLin
       ? []
       : [
           {
-            label: "Development build",
+            label: resolve(msg("Development build")),
             url: `${target.scheme}://expo-development-client/?url=${encodeURIComponent(origin.origin)}`,
           },
         ]),
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- Expo Go is a product name
     { label: "Expo Go", url: `exps://${origin.host}` },
   ];
 }
 
-export function phoneRunTargetLabel(target: PhoneRunTarget): string {
-  return target.name === null ? `Metro on port ${target.port}` : `${target.name} (:${target.port})`;
+export function phoneRunTargetLabel(target: PhoneRunTarget, resolve: MessageResolver = m): string {
+  return target.name === null
+    ? resolve(msg("Metro on port {port}", { port: target.port }))
+    : `${target.name} (:${target.port})`;
 }

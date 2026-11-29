@@ -61,6 +61,7 @@ export function ThreadTimeline({
     <MessagesTimeline
       {...timelineProps}
       {...(onTimelineReady === undefined ? {} : { onTimelineReady })}
+      syncing={syncing}
       timelineEntries={displayedEntries}
     />
   );

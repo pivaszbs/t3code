@@ -7,7 +7,7 @@ import type {
 import { imageMimeType } from "@t3tools/shared/image";
 import { videoMimeType } from "@t3tools/shared/video";
 import type { FilePreviewItem } from "../../components/ui/FilePreviewModal.types";
-import { filePreviewKey } from "../../lib/filePreviewGallery";
+import { filePreviewKey, remoteAttachmentImageSource } from "../../lib/filePreviewGallery";
 import { parseMarkdownDocument, type MarkdownNode } from "../../lib/markdownDocument";
 import { resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
 import {
@@ -68,17 +68,7 @@ export function messageMediaItems(
   };
   for (const attachment of message.attachments ?? []) {
     if (attachment.type === "image" || imageMimeType(attachment) !== null) {
-      const source: FilePreviewItem = {
-        kind: "image",
-        name: attachment.name,
-        environmentId: context.environmentId,
-        resource: {
-          _tag: "attachment",
-          attachmentId: attachment.id,
-          fileName: attachment.name,
-          mimeType: attachment.mimeType,
-        },
-      };
+      const source = remoteAttachmentImageSource(context.environmentId, attachment.id, attachment);
       add({ kind: "image", key: filePreviewKey(source), caption: null, source });
     } else if (isFileAttachment(attachment) && videoMimeType(attachment) !== null) {
       const source = attachmentVideoPreviewSource(context.environmentId, attachment);
