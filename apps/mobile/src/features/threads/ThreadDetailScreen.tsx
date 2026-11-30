@@ -2040,7 +2040,7 @@ function ThreadDetailBody(
                           props.queuedRunEdit === null
                             ? null
                             : {
-                                existingAttachments: props.queuedRunEdit.existingAttachments,
+                                edit: props.queuedRunEdit,
                                 saving: props.isSavingQueuedEdit,
                                 onRemoveExistingAttachment: props.onRemoveQueuedEditAttachment,
                               }
