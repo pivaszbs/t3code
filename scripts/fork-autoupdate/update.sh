@@ -13,6 +13,7 @@
 # Everything lives in ~/Library/Application Support/T3ForkUpdater (log: update.log). Your own checkout is
 # never touched. Pass --now to skip the sync interval, --no-sync to only install a pending build.
 set -uo pipefail
+setopt extended_glob
 
 BASE="$HOME/Library/Application Support/T3ForkUpdater"
 REPO="$BASE/t3code"
@@ -53,7 +54,8 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rm -rf "$LOCK"' EXIT
 
-t3_running() { /usr/bin/pgrep -f "$APP_NAME/Contents/MacOS/" >/dev/null 2>&1; }
+# pgrep -f takes a regex: escape the app name's parentheses and dots so "(Beta)" matches literally.
+t3_running() { /usr/bin/pgrep -f "${APP_NAME//(#m)[().]/\\$MATCH}/Contents/MacOS/" >/dev/null 2>&1; }
 
 install_pending() {
   local pending="$BASE/pending/$APP_NAME"
