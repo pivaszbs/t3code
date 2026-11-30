@@ -139,8 +139,11 @@ else
     log "sync: dependency install failed; not pushing"; notify "T3 Code fork update stopped" "Installing dependencies failed after the merge. See update.log."; exit 1
   fi
   if (( ${#merged_catalogs} )); then
-    vp fmt "${merged_catalogs[@]}" >/dev/null 2>&1
-    git add "${merged_catalogs[@]}"
+    # Fork strings whose feature upstream replaced are now unused; drop them from every catalog.
+    dropped=$(vp run i18n:check 2>&1 | /usr/bin/python3 "$BASE/merge-translations.py" --drop-stale)
+    [[ -n "$dropped" ]] && log "sync: dropped unused translation keys: ${dropped//$'\n'/, }"
+    vp fmt apps/*/src/i18n/translations/*.json >/dev/null 2>&1
+    git add apps/*/src/i18n/translations
     git -c user.name="T3 fork updater" -c user.email="noreply@users.noreply.github.com" \
       commit --quiet --no-verify -m "Format merged translation catalogs" >/dev/null 2>&1 || true
   fi

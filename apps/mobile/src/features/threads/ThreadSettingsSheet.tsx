@@ -119,6 +119,7 @@ import {
 } from "./thread-settings-options";
 import {
   canCommitPendingModel,
+  favoriteCatalogModels,
   modelFavoriteKey,
   pendingModelAfterPress,
   providerSectionIsCollapsed,
@@ -138,8 +139,6 @@ const THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION = {
   size: true,
 } as const;
 const THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION = LinearTransition.duration(180);
-const THREAD_SETTINGS_CATALOG_ENTER_TRANSITION = FadeIn.duration(140);
-const THREAD_SETTINGS_CATALOG_EXIT_TRANSITION = FadeOut.duration(120);
 const THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION = LinearTransition.duration(180);
 const THREAD_SETTINGS_OPTION_ENTER_TRANSITION = FadeIn.duration(140);
 const THREAD_SETTINGS_OPTION_EXIT_TRANSITION = FadeOut.duration(100);
@@ -147,11 +146,13 @@ const EMPTY_MODEL_FAVORITES: ReadonlyArray<{
   readonly provider: ProviderInstanceId;
   readonly model: string;
 }> = [];
+const FAVORITES_SECTION_KEY = "section:favorites";
 // Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
 const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 function ProviderHeader(props: {
-  readonly driver: string | undefined;
-  readonly iconUrl: string | undefined;
+  readonly icon?: ReactNode;
+  readonly driver?: string | undefined;
+  readonly iconUrl?: string | undefined;
   readonly label: string;
   /** A backend inside a provider's section, such as one of fx's: no icon. */
   readonly nested?: boolean;
@@ -165,7 +166,9 @@ function ProviderHeader(props: {
   const gt = useGT();
   const content = (
     <>
-      {props.nested ? null : (
+      {props.nested ? null : props.icon !== undefined ? (
+        props.icon
+      ) : (
         <ProviderIcon iconUrl={props.iconUrl} provider={props.driver} size={15} />
       )}
       {props.detail ? (
@@ -735,7 +738,10 @@ type ThreadSettingsProviderCatalog = {
 type ThreadSettingsCatalogItem =
   | {
       readonly kind: "favorites";
-      readonly key: "favorites";
+      readonly key: typeof FAVORITES_SECTION_KEY;
+      readonly collapsible: boolean;
+      readonly collapsed: boolean;
+      readonly modelCount: number;
     }
   | {
       readonly kind: "provider";
@@ -755,6 +761,7 @@ type ThreadSettingsCatalogItem =
       readonly kind: "model";
       readonly key: string;
       readonly option: ModelOption;
+      readonly showProvider?: boolean;
       readonly isFirst: boolean;
       readonly isLast: boolean;
     }
@@ -774,6 +781,7 @@ type ThreadSettingsCatalogItem =
 
 function ThreadSettingsModelListRow(props: {
   readonly option: ModelOption;
+  readonly showProvider?: boolean | undefined;
   readonly isFirst: boolean;
   readonly isLast: boolean;
 }) {
@@ -795,7 +803,29 @@ function ThreadSettingsModelListRow(props: {
       }
       hiddenUpdatePending={session.pendingHiddenKeys.has(props.option.key)}
       option={props.option}
+      showProvider={props.showProvider === true}
       selected={session.isDisplayed(props.option)}
+    />
+  );
+}
+
+function ThreadSettingsFavoritesListHeader(props: {
+  readonly item: Extract<ThreadSettingsCatalogItem, { kind: "favorites" }>;
+}) {
+  const gt = useGT();
+  const session = useThreadSettingsSession();
+  const onToggle = () => session.toggleProvider(FAVORITES_SECTION_KEY);
+
+  return (
+    <ProviderHeader
+      collapsible={props.item.collapsible}
+      collapsed={props.item.collapsed}
+      icon={
+        <SymbolView name="star.fill" size={15} tintColorClassName="accent-icon" type="monochrome" />
+      }
+      label={gt("Favorites", { $context: "section heading for favorite models" })}
+      modelCount={props.item.modelCount}
+      onToggle={onToggle}
     />
   );
 }
@@ -840,14 +870,21 @@ function ThreadSettingsSubProviderListHeader(props: {
   );
 }
 
-const modelItems = (models: ReadonlyArray<ModelOption>) =>
-  models.map((option, index) => ({
+const modelItems = (
+  models: ReadonlyArray<ModelOption>,
+  options?: { readonly keyPrefix?: string; readonly showProvider?: boolean },
+) => {
+  const keyPrefix = options?.keyPrefix ?? "model";
+  const showProvider = options?.showProvider === true;
+  return models.map((option, index) => ({
     kind: "model" as const,
-    key: `model:${option.key}`,
+    key: `${keyPrefix}:${option.key}`,
     option,
+    ...(showProvider ? { showProvider: true } : {}),
     isFirst: index === 0,
     isLast: index === models.length - 1,
   }));
+};
 
 /**
  * A provider whose models run on several backends, such as fx, lists each
@@ -910,89 +947,100 @@ function buildThreadSettingsCatalogItems(
     !session.favoritesOnly &&
     session.providerFilter === null &&
     session.searchQuery.trim().length === 0;
-  // The unfiltered list pulls every favorite into one section above the provider sections.
   const favoriteModels = isUnfiltered
-    ? session.providerGroups.flatMap((group) =>
-        group.models
-          .filter((model) => session.favoriteKeys.has(model.key))
-          .map((model) => ({
-            ...model,
-            subtitle: [group.providerLabel, model.subtitle].filter(Boolean).join(" · "),
-          })),
-      )
+    ? favoriteCatalogModels(session.providerGroups, session.favoriteKeys)
     : [];
-  const favoriteItems: ReadonlyArray<ThreadSettingsCatalogItem> =
+  const favoritesCollapsed = providerSectionIsCollapsed({
+    defaultExpanded: true,
+    hasExpansionOverride: session.providerExpansionOverrides.has(FAVORITES_SECTION_KEY),
+    isNarrowed: false,
+  });
+  const favoritesItems: ReadonlyArray<ThreadSettingsCatalogItem> =
     favoriteModels.length === 0
       ? []
-      : [{ kind: "favorites", key: "favorites" }, ...modelItems(favoriteModels)];
-  const providerItems = session.providerGroups.flatMap((group) => {
-    if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
-      return [];
-    }
-    const driver = group.models[0]?.providerDriver ?? group.providerKey;
-    const visibleModels = visibleCatalogModels({
-      models: group.models,
-      providerLabel: group.providerLabel,
-      query: session.searchQuery,
-      favoriteKeys: session.favoriteKeys,
-      favoritesOnly: session.favoritesOnly,
-      showLegacy: session.manageHidden || session.showLegacy,
-      isDisplayed: session.isDisplayed,
-    }).filter((model) => !isUnfiltered || !session.favoriteKeys.has(model.key));
-    const updateRequiredNotice =
-      group.updateRequired && !session.favoritesOnly
-        ? formatProviderUpdateRequiredNotice(
-            group.updateRequired,
-            session.searchQuery,
-            resolve,
-            locale,
-          )
-        : null;
-    if (visibleModels.length === 0 && !updateRequiredNotice) {
-      return [];
-    }
-    const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
-    const containsAppliedSelection = visibleModels.some(session.isApplied);
-    const isNarrowed =
-      session.favoritesOnly ||
-      session.providerFilter !== null ||
-      session.searchQuery.trim().length > 0;
-    const collapsible = !isNarrowed;
-    const collapsed = providerSectionIsCollapsed({
-      defaultExpanded: isPrimary || containsAppliedSelection,
-      hasExpansionOverride: session.providerExpansionOverrides.has(group.providerKey),
-      isNarrowed,
-    });
-    const provider: ThreadSettingsProviderCatalog = {
-      key: group.providerKey,
-      driver,
-      iconUrl: group.models[0]?.providerIconUrl,
-      label: group.providerLabel,
-      collapsible,
-      collapsed,
-      modelCount: visibleModels.length,
-      models: collapsed ? [] : visibleModels,
-    };
-    return [
-      {
-        kind: "provider" as const,
-        key: `provider:${group.providerKey}`,
-        provider,
-      },
-      ...((collapsed ? null : subProviderCatalogItems(session, group, provider.models)) ??
-        modelItems(provider.models)),
-      ...(!collapsed && updateRequiredNotice
-        ? [
-            {
-              kind: "notice" as const,
-              key: `notice:${group.providerKey}`,
-              text: updateRequiredNotice,
-            },
-          ]
-        : []),
-    ];
-  });
-  return [...favoriteItems, ...providerItems];
+      : [
+          {
+            kind: "favorites" as const,
+            key: FAVORITES_SECTION_KEY,
+            collapsible: true,
+            collapsed: favoritesCollapsed,
+            modelCount: favoriteModels.length,
+          },
+          ...(favoritesCollapsed
+            ? []
+            : modelItems(favoriteModels, { keyPrefix: "favorite-model", showProvider: true })),
+        ];
+
+  return [
+    ...favoritesItems,
+    ...session.providerGroups.flatMap((group) => {
+      if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
+        return [];
+      }
+      const driver = group.models[0]?.providerDriver ?? group.providerKey;
+      const visibleModels = visibleCatalogModels({
+        models: group.models,
+        providerLabel: group.providerLabel,
+        query: session.searchQuery,
+        favoriteKeys: session.favoriteKeys,
+        favoritesOnly: session.favoritesOnly,
+        showLegacy: session.manageHidden || session.showLegacy,
+        isDisplayed: session.isDisplayed,
+      });
+      const updateRequiredNotice =
+        group.updateRequired && !session.favoritesOnly
+          ? formatProviderUpdateRequiredNotice(
+              group.updateRequired,
+              session.searchQuery,
+              resolve,
+              locale,
+            )
+          : null;
+      if (visibleModels.length === 0 && !updateRequiredNotice) {
+        return [];
+      }
+      const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
+      const containsAppliedSelection = group.models.some(session.isApplied);
+      const isNarrowed =
+        session.favoritesOnly ||
+        session.providerFilter !== null ||
+        session.searchQuery.trim().length > 0;
+      const collapsible = !isNarrowed;
+      const collapsed = providerSectionIsCollapsed({
+        defaultExpanded: isPrimary || containsAppliedSelection,
+        hasExpansionOverride: session.providerExpansionOverrides.has(group.providerKey),
+        isNarrowed,
+      });
+      const provider: ThreadSettingsProviderCatalog = {
+        key: group.providerKey,
+        driver,
+        iconUrl: group.models[0]?.providerIconUrl,
+        label: group.providerLabel,
+        collapsible,
+        collapsed,
+        modelCount: visibleModels.length,
+        models: collapsed ? [] : visibleModels,
+      };
+      return [
+        {
+          kind: "provider" as const,
+          key: `provider:${group.providerKey}`,
+          provider,
+        },
+        ...((collapsed ? null : subProviderCatalogItems(session, group, provider.models)) ??
+          modelItems(provider.models)),
+        ...(!collapsed && updateRequiredNotice
+          ? [
+              {
+                kind: "notice" as const,
+                key: `notice:${group.providerKey}`,
+                text: updateRequiredNotice,
+              },
+            ]
+          : []),
+      ];
+    }),
+  ];
 }
 
 function ThreadSettingsOptionsItem(props: {
@@ -1157,41 +1205,34 @@ function ThreadSettingsMainContent(props: {
     ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
     { kind: "options", key: "options" },
   ] satisfies ReadonlyArray<ThreadSettingsCatalogItem>;
+  // Rows recycle without an entering fade: keyed fades remounted every row scrolled into view and
+  // showed it half transparent. The list's item layout animation still moves rows on filter changes.
   const renderCatalogItem = (itemProps: LegendListRenderItemProps<ThreadSettingsCatalogItem>) => {
     const item = itemProps.item;
-    let content: ReactNode;
-
     if (item.kind === "favorites") {
-      content = (
-        <View
-          accessibilityRole="header"
-          className="mx-4 min-h-9 flex-row items-center gap-2 px-1 pt-1"
-        >
-          <SymbolView
-            name="star.fill"
-            size={13}
-            tintColorClassName="accent-icon"
-            type="monochrome"
-          />
-          <Text className="text-sm font-t3-medium text-foreground-muted">{gt("Favorites")}</Text>
-        </View>
-      );
-    } else if (item.kind === "provider") {
-      content = <ThreadSettingsProviderListHeader provider={item.provider} />;
-    } else if (item.kind === "subProvider") {
-      content = <ThreadSettingsSubProviderListHeader item={item} />;
-    } else if (item.kind === "model") {
-      content = (
+      return <ThreadSettingsFavoritesListHeader item={item} />;
+    }
+    if (item.kind === "provider") {
+      return <ThreadSettingsProviderListHeader provider={item.provider} />;
+    }
+    if (item.kind === "subProvider") {
+      return <ThreadSettingsSubProviderListHeader item={item} />;
+    }
+    if (item.kind === "model") {
+      return (
         <ThreadSettingsModelListRow
           isFirst={item.isFirst}
           isLast={item.isLast}
           option={item.option}
+          showProvider={item.showProvider}
         />
       );
-    } else if (item.kind === "notice") {
-      content = <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
-    } else if (item.kind === "empty") {
-      content = (
+    }
+    if (item.kind === "notice") {
+      return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
+    }
+    if (item.kind === "empty") {
+      return (
         <View className="items-center px-8 py-14">
           <Text className="text-center text-sm text-foreground-muted">
             {session.favoritesOnly &&
@@ -1204,24 +1245,13 @@ function ThreadSettingsMainContent(props: {
           </Text>
         </View>
       );
-    } else {
-      content = (
-        <ThreadSettingsOptionsItem
-          animationsReady={animationsReady}
-          bottomInset={props.bottomInset}
-          onOpenSubmenu={props.onOpenSubmenu}
-        />
-      );
     }
-
     return (
-      <Animated.View
-        key={item.key}
-        entering={animationsReady ? THREAD_SETTINGS_CATALOG_ENTER_TRANSITION : undefined}
-        exiting={animationsReady ? THREAD_SETTINGS_CATALOG_EXIT_TRANSITION : undefined}
-      >
-        {content}
-      </Animated.View>
+      <ThreadSettingsOptionsItem
+        animationsReady={animationsReady}
+        bottomInset={props.bottomInset}
+        onOpenSubmenu={props.onOpenSubmenu}
+      />
     );
   };
 
@@ -1237,7 +1267,9 @@ function ThreadSettingsMainContent(props: {
       data={listItems}
       estimatedItemSize={ROW_MIN_HEIGHT.item}
       extraData={animationsReady}
-      getItemType={(item) => item.kind}
+      getItemType={(item) =>
+        item.kind === "model" && item.showProvider ? "favoriteModel" : item.kind
+      }
       itemLayoutAnimation={THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION}
       keyExtractor={(item) => item.key}
       keyboardDismissMode="on-drag"

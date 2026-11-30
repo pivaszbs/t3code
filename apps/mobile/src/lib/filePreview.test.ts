@@ -65,6 +65,15 @@ const audio = vi.hoisted(() => ({
   navigate: vi.fn(),
   query: vi.fn(),
 }));
+// The fork's additions to ThreadFeed reach native modules through navigation; the feed's own preview
+// behaviour is what these tests check.
+vi.mock("../features/threads/ThreadPullToNext", () => ({
+  ThreadPullToNextHint: () => null,
+  threadFeedOverscroll: { get: () => 0, set: () => {} },
+  useNotifyThreadFeedReady: () => null,
+  useThreadPullToNextRelease: () => null,
+}));
+vi.mock("../features/threads/MessageMediaScreen", () => ({ MessageMediaCard: () => null }));
 vi.mock("expo-audio", () => ({
   AudioModule: { setAudioSessionOwner: audio.setSessionOwner },
   useAudioPlayer: () => audio.player,
@@ -189,6 +198,7 @@ vi.mock("../state/entities", () => ({
 }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
+vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));
 vi.mock("../state/use-thread-selection", () => ({
   useThreadSelection: () => ({ selectedThread: null }),
 }));

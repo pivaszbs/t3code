@@ -16,6 +16,10 @@ vi.mock("react-native", () => ({
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,
 }));
+// The fork's pull-past-the-end thread switching wraps the outlet; it reaches into native modules.
+vi.mock("./ThreadPullToNext", () => ({
+  ThreadPullToNextProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
 vi.mock("./ThreadDetailScreen", () => ({
   ThreadDetailScreen: (props: Record<string, unknown>) => {
     screen.renders += 1;

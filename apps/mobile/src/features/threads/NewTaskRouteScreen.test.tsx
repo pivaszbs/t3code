@@ -47,6 +47,7 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 2, fontScale: 1 }),
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Pressable: (props: {
     accessibilityLabel: string;
@@ -59,6 +60,29 @@ vi.mock("react-native", () => ({
     </button>
   ),
 }));
+// The fork's project rows: swipe to remove, active-thread badges, and back past a removed draft project.
+vi.mock("react-native-gesture-handler", () => ({
+  GestureDetector: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  useNativeGesture: () => ({}),
+}));
+vi.mock("uniwind", () => ({ useResolveClassNames: () => ({}) }));
+vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));
+vi.mock("../../lib/backHandler", () => ({ useHardwareBack: () => {} }));
+vi.mock("../../components/ui/useAndroidControlSizing", () => ({
+  useAndroidControlSizing: () => ({ smallIconSize: 12 }),
+}));
+vi.mock("../../state/session", () => ({ useEnvironmentsWithScope: () => new Set() }));
+vi.mock("../../state/use-pending-new-tasks", () => ({ useLaunchingThreads: () => [] }));
+vi.mock("../home/thread-swipe-actions", () => ({
+  SwipeableScrollGateProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  ThreadSwipeable: () => null,
+  useSwipeableScrollGate: () => ({ swipeEnabled: false, scrollGateHandlers: {} }),
+}));
+vi.mock("../projects/useProjectRemoval", () => ({
+  useProjectRemoval: () => ({ isRemoving: false, confirmRemoveProjectMembers: vi.fn() }),
+}));
+vi.mock("./DraftProjectWorkingThreads", () => ({ ProjectWorkingSummaryBadge: () => null }));
+vi.mock("./draft-project-activity", () => ({ summarizeWorkingThreadsByScope: () => new Map() }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -98,6 +122,7 @@ vi.mock("../../components/ui/AppText", () => ({
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
 vi.mock("../connection/environmentStatusText", () => ({ runtimeConnectionErrorText: () => null }));
 vi.mock("../../state/entities", () => ({
+  useNavigationThreadShells: () => [],
   useProjects: () => [regular, scratch],
   useServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
 }));
@@ -108,6 +133,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
   useRemoteConnectionStatus: () => ({
     connectedEnvironments: [{ environmentId, connectionState: "connected" }],
   }),
+  useSavedRemoteConnections: () => ({ savedConnectionsById: {} }),
 }));
 vi.mock("../../state/workspace", () => ({
   useWorkspaceState: () => ({ state: { hasReadyEnvironment: true } }),
