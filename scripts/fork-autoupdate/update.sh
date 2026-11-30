@@ -107,6 +107,7 @@ git checkout --quiet -B main origin/main && git reset --quiet --hard origin/main
 
 if git merge-base --is-ancestor upstream/main HEAD; then
   log "sync: fork already has everything from the original"
+  rm -f "$BASE/CONFLICT.txt"
 else
   behind=$(git rev-list --count HEAD..upstream/main)
   log "sync: merging $behind new commits from the original"
