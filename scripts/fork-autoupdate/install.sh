@@ -10,6 +10,7 @@ mkdir -p "$BASE" "$HOME/Library/LaunchAgents"
 
 # The agent runs a copy, so editing or switching branches in this checkout never changes what runs.
 cp "$(dirname "$0")/update.sh" "$BASE/update.sh"
+cp "$(dirname "$0")/merge-translations.py" "$BASE/merge-translations.py"
 chmod +x "$BASE/update.sh"
 
 cat >"$PLIST" <<EOF

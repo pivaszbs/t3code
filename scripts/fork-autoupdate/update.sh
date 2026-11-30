@@ -110,8 +110,14 @@ if git merge-base --is-ancestor upstream/main HEAD; then
 else
   behind=$(git rev-list --count HEAD..upstream/main)
   log "sync: merging $behind new commits from the original"
+  merged_catalogs=()
   if ! git -c user.name="T3 fork updater" -c user.email="noreply@users.noreply.github.com" \
       merge --quiet --no-verify --no-edit -m "Merge pingdotgg/t3code main (automatic)" upstream/main; then
+    # Translation catalogs conflict on nearly every merge and resolve mechanically; anything else waits for you.
+    merged_catalogs=($(/usr/bin/python3 "$BASE/merge-translations.py"))
+    (( ${#merged_catalogs} )) && log "sync: combined ${#merged_catalogs} translation catalogs"
+  fi
+  if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
     conflicted=$(git diff --name-only --diff-filter=U)
     git merge --abort
     {
@@ -123,10 +129,20 @@ else
     notify "T3 Code fork needs a hand merge" "$behind new commits conflict with your changes. See CONFLICT.txt in T3ForkUpdater."
     exit 0
   fi
+  if [[ -f .git/MERGE_HEAD ]]; then
+    git -c user.name="T3 fork updater" -c user.email="noreply@users.noreply.github.com" \
+      commit --quiet --no-verify --no-edit || { log "sync: could not commit the merge"; git merge --abort; exit 1; }
+  fi
   rm -f "$BASE/CONFLICT.txt"
   log "sync: merged; installing dependencies and checking"
   if ! vp i --frozen-lockfile >/dev/null 2>&1 && ! vp i >/dev/null 2>&1; then
     log "sync: dependency install failed; not pushing"; notify "T3 Code fork update stopped" "Installing dependencies failed after the merge. See update.log."; exit 1
+  fi
+  if (( ${#merged_catalogs} )); then
+    vp fmt "${merged_catalogs[@]}" >/dev/null 2>&1
+    git add "${merged_catalogs[@]}"
+    git -c user.name="T3 fork updater" -c user.email="noreply@users.noreply.github.com" \
+      commit --quiet --no-verify -m "Format merged translation catalogs" >/dev/null 2>&1 || true
   fi
   changed=($(git diff --name-only --diff-filter=AM upstream/main -- 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx'))
   if ! vp run typecheck >"$BASE/check.log" 2>&1 || ! vp run i18n:check >>"$BASE/check.log" 2>&1 \
