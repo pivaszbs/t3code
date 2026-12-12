@@ -30,6 +30,6 @@ export function phoneRunLinks(
 
 export function phoneRunTargetLabel(target: PhoneRunTarget, resolve: MessageResolver = m): string {
   return target.name === null
-    ? resolve(msg("Metro on port {port}", { port: target.port }))
+    ? resolve(msg`Metro on port ${{ port: target.port }}`)
     : `${target.name} (:${target.port})`;
 }

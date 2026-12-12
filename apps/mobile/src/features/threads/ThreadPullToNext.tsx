@@ -757,8 +757,8 @@ function PullToNextHint() {
     return (
       <Animated.View pointerEvents="none" style={[styles.hint, style]}>
         <View style={styles.hintLabels}>
-          <Text className="text-sm font-semibold text-foreground">{gt("Nothing to look at")}</Text>
-          <Text className="text-xs text-foreground-muted">{gt("No other open threads")}</Text>
+          <Text className="text-sm font-semibold text-foreground">{gt`Nothing to look at`}</Text>
+          <Text className="text-xs text-foreground-muted">{gt`No other open threads`}</Text>
         </View>
       </Animated.View>
     );
@@ -778,10 +778,10 @@ function PullToNextHint() {
       <View style={styles.hintLabels}>
         <Text className="text-xs text-foreground-muted">
           {armed
-            ? gt("Release to open")
+            ? gt`Release to open`
             : next.unread
-              ? gt("Swipe up for next unread thread")
-              : gt("Swipe up for next thread")}
+              ? gt`Swipe up for next unread thread`
+              : gt`Swipe up for next thread`}
         </Text>
         <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
           {next.title}

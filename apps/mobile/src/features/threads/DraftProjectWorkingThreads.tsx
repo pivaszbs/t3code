@@ -38,78 +38,78 @@ interface StatusVisual {
 
 const DRAFT_PROJECT_WORKING_STATUS_VISUALS: Record<DraftProjectWorkingStatus, StatusVisual> = {
   connecting: {
-    accessibilityLabel: msg("Connecting", { $context: "connection status" }),
-    fallbackLabel: msg("Connecting", { $context: "connection status" }),
+    accessibilityLabel: msg({ context: "connection status" })`Connecting`,
+    fallbackLabel: msg({ context: "connection status" })`Connecting`,
     icon: "wifi.slash",
     textClassName: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
   },
   reconnecting: {
-    accessibilityLabel: msg("Reconnecting", { $context: "connection status" }),
-    fallbackLabel: msg("Reconnecting", { $context: "connection status" }),
+    accessibilityLabel: msg({ context: "connection status" })`Reconnecting`,
+    fallbackLabel: msg({ context: "connection status" })`Reconnecting`,
     icon: "wifi.slash",
     textClassName: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
   },
   offline: {
-    accessibilityLabel: msg("Offline", { $context: "connection status" }),
-    fallbackLabel: msg("Offline", { $context: "connection status" }),
+    accessibilityLabel: msg({ context: "connection status" })`Offline`,
+    fallbackLabel: msg({ context: "connection status" })`Offline`,
     icon: "wifi.slash",
     textClassName: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
   },
   approval: {
-    accessibilityLabel: msg("Needs approval", { $context: "thread status" }),
-    fallbackLabel: msg("Approval", { $context: "thread status, waiting for approval" }),
+    accessibilityLabel: msg({ context: "thread status" })`Needs approval`,
+    fallbackLabel: msg({ context: "thread status, waiting for approval" })`Approval`,
     icon: "exclamationmark.shield",
     textClassName: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
   },
   input: {
-    accessibilityLabel: msg("Needs input", { $context: "thread status" }),
-    fallbackLabel: msg("Input", { $context: "thread status, waiting for user input" }),
+    accessibilityLabel: msg({ context: "thread status" })`Needs input`,
+    fallbackLabel: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.bubble",
     textClassName: "text-adaptive-indigo-600-300",
     iconTintClassName: "accent-adaptive-indigo-600-300",
   },
   request: {
-    accessibilityLabel: msg("Request", { $context: "thread status, a guest request is waiting" }),
-    fallbackLabel: msg("Request", { $context: "thread status, a guest request is waiting" }),
+    accessibilityLabel: msg({ context: "thread status, a guest request is waiting" })`Request`,
+    fallbackLabel: msg({ context: "thread status, a guest request is waiting" })`Request`,
     icon: "person.crop.circle",
     textClassName: "text-adaptive-fuchsia-600-300",
     iconTintClassName: "accent-adaptive-fuchsia-600-300",
   },
   working: {
-    accessibilityLabel: msg("Working", { $context: "thread status" }),
-    fallbackLabel: msg("Working", { $context: "thread status" }),
+    accessibilityLabel: msg({ context: "thread status" })`Working`,
+    fallbackLabel: msg({ context: "thread status" })`Working`,
     icon: "circle.dashed",
     textClassName: "text-adaptive-sky-600-400",
     iconTintClassName: "accent-adaptive-sky-600-400",
   },
   waiting: {
-    accessibilityLabel: msg("Waiting", { $context: "thread status" }),
-    fallbackLabel: msg("Waiting", { $context: "thread status" }),
+    accessibilityLabel: msg({ context: "thread status" })`Waiting`,
+    fallbackLabel: msg({ context: "thread status" })`Waiting`,
     icon: "circle.dashed.inset.filled",
     textClassName: "text-foreground-muted",
     iconTintClassName: "accent-foreground-muted",
   },
   failed: {
-    accessibilityLabel: msg("Failed", { $context: "thread status" }),
-    fallbackLabel: msg("Failed", { $context: "thread status" }),
+    accessibilityLabel: msg({ context: "thread status" })`Failed`,
+    fallbackLabel: msg({ context: "thread status" })`Failed`,
     icon: "exclamationmark.circle",
     textClassName: "text-danger-foreground",
     iconTintClassName: "accent-danger-foreground",
   },
   limited: {
-    accessibilityLabel: msg("Limited", { $context: "thread status, usage limit reached" }),
-    fallbackLabel: msg("Limited", { $context: "thread status, usage limit reached" }),
+    accessibilityLabel: msg({ context: "thread status, usage limit reached" })`Limited`,
+    fallbackLabel: msg({ context: "thread status, usage limit reached" })`Limited`,
     icon: "exclamationmark.circle",
     textClassName: "text-warning-foreground",
     iconTintClassName: "accent-warning-foreground",
   },
   ready: {
-    accessibilityLabel: msg("Done", { $context: "thread status, turn finished" }),
-    fallbackLabel: msg("Done", { $context: "thread status, turn finished" }),
+    accessibilityLabel: msg({ context: "thread status, turn finished" })`Done`,
+    fallbackLabel: msg({ context: "thread status, turn finished" })`Done`,
     icon: "checkmark.circle",
     textClassName: "text-adaptive-emerald-700-300",
     iconTintClassName: "accent-adaptive-emerald-700-300",
@@ -246,7 +246,7 @@ export function DraftProjectWorkingThreads(props: {
           const accessibilityLabel = [
             thread.title,
             status === "ready" && !unseenCompletion
-              ? gt("Active", { $context: "thread status, still open" })
+              ? gt({ context: "thread status, still open" })`Active`
               : m(visual.accessibilityLabel),
             ...secondaryParts,
           ].join(", ");
@@ -254,7 +254,7 @@ export function DraftProjectWorkingThreads(props: {
           return (
             <RowPressable
               key={scopedThreadKey(thread.environmentId, thread.id)}
-              accessibilityHint={gt("Opens this thread")}
+              accessibilityHint={gt`Opens this thread`}
               accessibilityLabel={accessibilityLabel}
               accessibilityRole="button"
               className={cn(
@@ -346,7 +346,7 @@ export function DraftProjectWorkingThreads(props: {
             }
           >
             <Text className="text-xs font-t3-medium text-foreground-muted">
-              {expanded ? gt("Show fewer") : gt("+{count} more", { count: hiddenCount })}
+              {expanded ? gt`Show fewer` : gt`+${{ count: hiddenCount }} more`}
             </Text>
           </Pressable>
         ) : null}

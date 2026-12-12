@@ -77,7 +77,7 @@ export function OnDeviceGemmaSection(props: {
     } catch (error) {
       watchedDownloadsRef.current.delete(model.id);
       Dialog.alert(
-        gt("Could not start download"),
+        gt`Could not start download`,
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -85,12 +85,9 @@ export function OnDeviceGemmaSection(props: {
 
   const confirmDownload = (model: GemmaModelInfo) => {
     Dialog.confirm({
-      title: gt("Download {model}?", { model: model.name }),
-      message: gt(
-        "{model} downloads {size} to this iPhone for private bilingual Russian/English voice understanding. Wi-Fi is recommended.",
-        { model: model.name, size: formatBytes(model.totalBytes) },
-      ),
-      confirmText: gt("Download", { $context: "verb, button that downloads a model" }),
+      title: gt`Download ${{ model: model.name }}?`,
+      message: gt`${{ model: model.name }} downloads ${{ size: formatBytes(model.totalBytes) }} to this iPhone for private bilingual Russian/English voice understanding. Wi-Fi is recommended.`,
+      confirmText: gt({ context: "verb, button that downloads a model" })`Download`,
       onConfirm: () => void startDownload(model),
     });
   };
@@ -103,11 +100,9 @@ export function OnDeviceGemmaSection(props: {
 
   const confirmDelete = (model: GemmaModelInfo) => {
     Dialog.confirm({
-      title: gt("Delete {model}?", { model: model.name }),
-      message: gt("Frees {size} on this iPhone. You can download it again later.", {
-        size: formatBytes(model.totalBytes),
-      }),
-      confirmText: gt("Delete"),
+      title: gt`Delete ${{ model: model.name }}?`,
+      message: gt`Frees ${{ size: formatBytes(model.totalBytes) }} on this iPhone. You can download it again later.`,
+      confirmText: gt`Delete`,
       destructive: true,
       onConfirm: () => {
         void deleteGemmaModel(model.id)
@@ -119,7 +114,7 @@ export function OnDeviceGemmaSection(props: {
           })
           .catch((error) => {
             Dialog.alert(
-              gt("Could not delete model"),
+              gt`Could not delete model`,
               error instanceof Error ? error.message : String(error),
             );
           });
@@ -130,18 +125,16 @@ export function OnDeviceGemmaSection(props: {
   return (
     <>
       <SettingsSection
-        title={gt("On-device model")}
-        footer={gt(
-          "Gemma 4 runs directly on this iPhone in parallel chunks while you speak, handling mixed Russian/English speech, self-corrections, and vocal tone.",
-        )}
+        title={gt`On-device model`}
+        footer={gt`Gemma 4 runs directly on this iPhone in parallel chunks while you speak, handling mixed Russian/English speech, self-corrections, and vocal tone.`}
       >
         <ListChoiceRow
           // oxlint-disable-next-line t3code/no-untranslated-copy -- Apple Speech is a product name
           label="Apple Speech"
           description={
             props.appleAvailable
-              ? gt("Built-in iOS speech recognition.")
-              : gt("Unavailable for this device language or iOS version.")
+              ? gt`Built-in iOS speech recognition.`
+              : gt`Unavailable for this device language or iOS version.`
           }
           selected={activeGemma === null}
           onPress={() => props.onSavePreferences({ onDeviceVoiceEngine: "apple" })}
@@ -156,10 +149,10 @@ export function OnDeviceGemmaSection(props: {
                   fullSwipeWidth={windowWidth - 40}
                   onDelete={() => confirmDelete(model)}
                   primaryAction={{
-                    accessibilityLabel: gt("Delete {model}", { model: model.name }),
+                    accessibilityLabel: gt`Delete ${{ model: model.name }}`,
                     destructive: true,
                     icon: "trash",
-                    label: gt("Delete"),
+                    label: gt`Delete`,
                     onPress: () => confirmDelete(model),
                   }}
                   secondaryAction={null}
@@ -192,17 +185,13 @@ export function OnDeviceGemmaSection(props: {
                 <ListActionRow
                   icon="xmark"
                   label={model.name}
-                  description={gt("{percent}% · {downloaded} / {total} · Tap to cancel", {
-                    percent,
-                    downloaded: formatBytes(model.downloadedBytes),
-                    total: formatBytes(model.totalBytes),
-                  })}
+                  description={gt`${{ percent }}% · ${{ downloaded: formatBytes(model.downloadedBytes) }} / ${{ total: formatBytes(model.totalBytes) }} · Tap to cancel`}
                   onPress={() => void cancelDownload(model.id)}
                 />
                 <Progress
                   className="bg-grouped-card px-4 pb-3"
                   value={model.totalBytes > 0 ? progress : undefined}
-                  label={gt("{model} download progress", { model: model.name })}
+                  label={gt`${{ model: model.name }} download progress`}
                 />
               </View>
             );
@@ -228,20 +217,16 @@ export function OnDeviceGemmaSection(props: {
         })}
       </SettingsSection>
       {activeGemma !== null ? (
-        <SettingsSection title={gt("Gemma 4 output")}>
+        <SettingsSection title={gt`Gemma 4 output`}>
           <ListChoiceRow
-            label={gt("Clean intent")}
-            description={gt(
-              "Rewrites mixed-language speech, self-corrections, and tone into a clean prompt.",
-            )}
+            label={gt`Clean intent`}
+            description={gt`Rewrites mixed-language speech, self-corrections, and tone into a clean prompt.`}
             selected={currentMode === "intent"}
             onPress={() => props.onSavePreferences({ gemmaVoiceMode: "intent" })}
           />
           <ListChoiceRow
-            label={gt("Bilingual transcript + tone")}
-            description={gt(
-              "Keeps original Russian and English wording and appends a [Tone & Intent] note.",
-            )}
+            label={gt`Bilingual transcript + tone`}
+            description={gt`Keeps original Russian and English wording and appends a [Tone & Intent] note.`}
             separated
             selected={currentMode === "transcript"}
             onPress={() => props.onSavePreferences({ gemmaVoiceMode: "transcript" })}

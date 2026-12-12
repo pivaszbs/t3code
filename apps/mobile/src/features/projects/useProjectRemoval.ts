@@ -60,12 +60,10 @@ export function useProjectRemoval() {
     if (!denied) return true;
     const environmentLabel = environmentLabelById.get(denied.environmentId);
     Dialog.alert(
-      gt("Failed to remove project"),
+      gt`Failed to remove project`,
       environmentLabel
-        ? gt("This connection cannot change projects in {environment}.", {
-            environment: environmentLabel,
-          })
-        : gt("This connection cannot change projects in this environment."),
+        ? gt`This connection cannot change projects in ${{ environment: environmentLabel }}.`
+        : gt`This connection cannot change projects in this environment.`,
     );
     return false;
   };
@@ -97,9 +95,9 @@ export function useProjectRemoval() {
     );
 
     Dialog.confirm({
-      title: plan.targetKind === "checkout" ? gt("Remove checkout") : gt("Remove project"),
+      title: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
       message: plan.confirmationMessage,
-      confirmText: plan.targetKind === "checkout" ? gt("Remove checkout") : gt("Remove project"),
+      confirmText: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
       destructive: true,
       onCancel: finishRemoval,
       onConfirm: () => {
@@ -116,10 +114,10 @@ export function useProjectRemoval() {
               if (!isAtomCommandInterrupted(result)) {
                 const error = squashAtomCommandFailure(result);
                 Dialog.alert(
-                  gt('Failed to remove "{project}"', { project: member.title }),
+                  gt`Failed to remove "${{ project: member.title }}"`,
                   error instanceof Error
                     ? (errorDisplayMessage(error, m) ?? error.message)
-                    : gt("An error occurred."),
+                    : gt`An error occurred.`,
                 );
               }
               return;

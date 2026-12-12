@@ -1027,7 +1027,7 @@ export function ThreadScrollPullHint(props: { readonly bottomOffset: number }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-2xs text-muted-foreground">
-              {hint.armed ? gt("Release to open") : gt("Scroll more for next thread")}
+              {hint.armed ? gt`Release to open` : gt`Scroll more for next thread`}
             </p>
             <p className="truncate text-xs font-medium text-foreground">{hint.next.title}</p>
             {hint.next.projectTitle ? (

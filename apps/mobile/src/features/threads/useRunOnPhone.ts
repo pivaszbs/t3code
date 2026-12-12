@@ -22,22 +22,17 @@ export function useRunOnPhone(environmentId: EnvironmentId | null, cwd: string |
   const closeBuild = useAtomCommand(previewEnvironment.phoneRunCloseBuild, "stop sharing build");
   const platform = Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
   const buildInput = cwd === null || platform === null ? null : { cwd, platform };
-  const cancel = { text: gt("Cancel"), style: "cancel" as const };
+  const cancel = { text: gt`Cancel`, style: "cancel" as const };
 
   const openUrl = (label: string, url: string) =>
     void Linking.openURL(url).catch(() =>
-      Dialog.alert(
-        gt("{app} is not installed", { app: label }),
-        gt("Could not open {url}.", { url }),
-      ),
+      Dialog.alert(gt`${{ app: label }} is not installed`, gt`Could not open ${{ url }}.`),
     );
 
   const launch = (target: PhoneRunTarget) => {
     Dialog.alert(
       phoneRunTargetLabel(target, m),
-      gt("Served from {url}. Anyone with this address can download it until you stop sharing.", {
-        url: target.publicUrl ?? "",
-      }),
+      gt`Served from ${{ url: target.publicUrl ?? "" }}. Anyone with this address can download it until you stop sharing.`,
       [
         ...phoneRunLinks(target, m).map((link) => ({
           text: link.label,
@@ -56,10 +51,10 @@ export function useRunOnPhone(environmentId: EnvironmentId | null, cwd: string |
       });
       return;
     }
-    Dialog.alert(phoneRunTargetLabel(target, m), gt("This dev server is already shared."), [
-      { text: gt("Open on phone"), onPress: () => launch(target) },
+    Dialog.alert(phoneRunTargetLabel(target, m), gt`This dev server is already shared.`, [
+      { text: gt`Open on phone`, onPress: () => launch(target) },
       {
-        text: gt("Stop sharing"),
+        text: gt`Stop sharing`,
         style: "destructive",
         onPress: () => void close({ environmentId, input: { port: target.port } }),
       },
@@ -70,17 +65,15 @@ export function useRunOnPhone(environmentId: EnvironmentId | null, cwd: string |
   const offerInstall = (ready: PhoneRunBuild) => {
     if (environmentId === null || buildInput === null) return;
     Dialog.alert(
-      ready.name ?? gt("Native build"),
-      gt(
-        "A standalone build with its JavaScript embedded. Anyone with this address can download it until you stop sharing. Stop sharing, then build again to pick up new changes.",
-      ),
+      ready.name ?? gt`Native build`,
+      gt`A standalone build with its JavaScript embedded. Anyone with this address can download it until you stop sharing. Stop sharing, then build again to pick up new changes.`,
       [
         {
-          text: gt("Install"),
-          onPress: () => openUrl(gt("Installer"), ready.installUrl),
+          text: gt`Install`,
+          onPress: () => openUrl(gt`Installer`, ready.installUrl),
         },
         {
-          text: gt("Stop sharing"),
+          text: gt`Stop sharing`,
           style: "destructive",
           onPress: () => void closeBuild({ environmentId, input: buildInput }),
         },
@@ -92,10 +85,8 @@ export function useRunOnPhone(environmentId: EnvironmentId | null, cwd: string |
   const startBuild = () => {
     if (environmentId === null || buildInput === null) return;
     Dialog.alert(
-      gt("Building native app"),
-      gt(
-        "This takes a few minutes. The build keeps going if you leave; choose Run on this phone again to check on it.",
-      ),
+      gt`Building native app`,
+      gt`This takes a few minutes. The build keeps going if you leave; choose Run on this phone again to check on it.`,
     );
     void build({ environmentId, input: buildInput }).then((result) => {
       if (AsyncResult.isSuccess(result)) offerInstall(result.value);
@@ -116,30 +107,24 @@ export function useRunOnPhone(environmentId: EnvironmentId | null, cwd: string |
     }
     const [first, second] = targets;
     const nativeButton =
-      buildInput === null ? [] : [{ text: gt("Native build"), onPress: startBuild }];
+      buildInput === null ? [] : [{ text: gt`Native build`, onPress: startBuild }];
     if (first === undefined) {
       Dialog.alert(
-        gt("Run on this phone"),
-        gt(
-          "No Metro dev server is running. Build a standalone native app, or start Metro (for example `npx expo start`) in a terminal for live reload.",
-        ),
+        gt`Run on this phone`,
+        gt`No Metro dev server is running. Build a standalone native app, or start Metro (for example \`npx expo start\`) in a terminal for live reload.`,
         [...nativeButton, cancel],
       );
       return;
     }
     // Android dialogs show three buttons: two choices and Cancel.
     const choices = nativeButton.length > 0 || second === undefined ? [first] : [first, second];
-    Dialog.alert(
-      gt("Run on this phone"),
-      gt("Run live from Metro, or install a standalone build."),
-      [
-        ...choices.map((target) => ({
-          text: gt("Live: {target}", { target: phoneRunTargetLabel(target, m) }),
-          onPress: () => chooseTarget(target),
-        })),
-        ...nativeButton,
-        cancel,
-      ],
-    );
+    Dialog.alert(gt`Run on this phone`, gt`Run live from Metro, or install a standalone build.`, [
+      ...choices.map((target) => ({
+        text: gt`Live: ${{ target: phoneRunTargetLabel(target, m) }}`,
+        onPress: () => chooseTarget(target),
+      })),
+      ...nativeButton,
+      cancel,
+    ]);
   };
 }

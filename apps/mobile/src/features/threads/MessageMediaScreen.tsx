@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { type ChatAttachment, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Image } from "expo-image";
-import { useGT } from "gt-react-native";
+import { part, plural, useGT } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,10 +34,26 @@ function mediaSummary(gt: ReturnType<typeof useGT>, items: readonly MessageMedia
   const images = items.filter((item) => item.kind === "image").length;
   const videos = items.length - images;
   return [
-    images === 0 ? null : images === 1 ? gt("1 image") : gt("{count} images", { count: images }),
-    videos === 0 ? null : videos === 1 ? gt("1 video") : gt("{count} videos", { count: videos }),
+    images === 0
+      ? null
+      : gt`${plural(
+          { count: images },
+          {
+            one: part`${{ count: images }} image`,
+            other: part`${{ count: images }} images`,
+          },
+        )}`,
+    videos === 0
+      ? null
+      : gt`${plural(
+          { count: videos },
+          {
+            one: part`${{ count: videos }} video`,
+            other: part`${{ count: videos }} videos`,
+          },
+        )}`,
   ]
-    .filter((part) => part !== null)
+    .filter((entry) => entry !== null)
     .join(" · ");
 }
 
@@ -124,7 +140,7 @@ function MessageMediaCardContent(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={gt("Open media: {summary}", { summary })}
+      accessibilityLabel={gt`Open media: ${{ summary }}`}
       onPress={props.onOpen}
       className="mt-2 flex-row items-center gap-3 self-start rounded-[14px] border border-border bg-card px-2.5 py-2 active:opacity-70"
     >
@@ -201,7 +217,7 @@ function MessageMediaScreenContent(props: MessageMediaScreenProps) {
       >
         {items.length === 0 ? (
           <Text className="py-10 text-center text-sm text-foreground-muted">
-            {gt("This message has no images or videos.")}
+            {gt`This message has no images or videos.`}
           </Text>
         ) : null}
         {videos.map((item) => (
@@ -222,7 +238,7 @@ function MessageMediaScreenContent(props: MessageMediaScreenProps) {
                 <Pressable
                   key={item.key}
                   accessibilityRole="imagebutton"
-                  accessibilityLabel={item.caption ?? item.source.name ?? gt("Image")}
+                  accessibilityLabel={item.caption ?? item.source.name ?? gt`Image`}
                   onPress={() => setPreview({ ...item.source, sourceIdentifier, gallery })}
                   className="gap-1.5 active:opacity-70"
                   style={{ width: tileSize }}
