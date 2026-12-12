@@ -316,7 +316,7 @@ export function ThreadScrollSwitchProvider(props: {
     const timelineEl = timelineShiftElRef.current;
     if (timelineEl && stateRef.current.transition?.kind !== "pull") {
       if (visualPull > 0.25) {
-        timelineEl.style.transform = `translate3d(0, ${-visualPull.toFixed(2)}px, 0)`;
+        timelineEl.style.transform = `translate3d(0, ${(-visualPull).toFixed(2)}px, 0)`;
       } else {
         timelineEl.style.transform = "";
       }
@@ -646,7 +646,7 @@ export function ThreadScrollSwitchProvider(props: {
     if (timelineEl) {
       const currentPull = s.visualPull;
       timelineEl.style.transition = "transform 105ms ease-out, opacity 90ms ease-out";
-      timelineEl.style.transform = `translate3d(0, ${-(currentPull + 44).toFixed(2)}px, 0)`;
+      timelineEl.style.transform = `translate3d(0, ${(-(currentPull + 44)).toFixed(2)}px, 0)`;
       timelineEl.style.opacity = "0";
     }
     applyPullStyles(0, 0);

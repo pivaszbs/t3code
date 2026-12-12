@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- the Gemma native module only exists on a device; this swaps it at the expo boundary.
 vi.mock("expo", () => ({
   requireOptionalNativeModule: () => mocks,
 }));

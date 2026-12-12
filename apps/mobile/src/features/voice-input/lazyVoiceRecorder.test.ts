@@ -48,11 +48,7 @@ describe("createLazyVoiceRecorder", () => {
     const recorder = createLazyVoiceRecorder({
       getDestination: () => destination,
       create: (mode) =>
-        mode === "local"
-          ? localRecorders.shift()!
-          : mode === "local-gemma"
-            ? gemmaLocal
-            : encoded,
+        mode === "local" ? localRecorders.shift()! : mode === "local-gemma" ? gemmaLocal : encoded,
       onStatus: () => {},
     });
     await recorder.prepareToRecordAsync();

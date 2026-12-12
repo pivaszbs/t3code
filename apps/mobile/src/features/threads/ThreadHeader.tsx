@@ -16,7 +16,6 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
-import { EnvironmentId } from "@t3tools/contracts";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
 import { useRunOnPhone } from "./useRunOnPhone";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";

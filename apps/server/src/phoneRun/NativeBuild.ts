@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Serving a build to the tunnel streams files through Node's HTTP server.
+// oxlint-disable effecttsgo/node-builtin-import -- Serving a build to the tunnel streams files through Node's HTTP server.
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 

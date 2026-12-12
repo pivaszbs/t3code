@@ -28,15 +28,16 @@ const STATUS_PRIORITY: Record<DraftProjectWorkingStatus, number> = {
   approval: 0,
   input: 1,
   request: 2,
-  working: 3,
-  waiting: 4,
-  failed: 5,
-  limited: 6,
-  ready: 7,
+  preparing: 3,
+  working: 4,
+  waiting: 5,
+  failed: 6,
+  limited: 7,
+  ready: 8,
   // An unreachable environment says nothing about the thread's own work, so it ranks last.
-  connecting: 8,
-  reconnecting: 9,
-  offline: 10,
+  connecting: 9,
+  reconnecting: 10,
+  offline: 11,
 };
 
 function parseMs(iso: string | null | undefined): number {

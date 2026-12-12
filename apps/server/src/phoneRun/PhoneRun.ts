@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A byte-level reverse proxy with WebSocket upgrades, and DNS against public resolvers, are Node boundaries.
+// oxlint-disable effecttsgo/node-builtin-import -- A byte-level reverse proxy with WebSocket upgrades, and DNS against public resolvers, are Node boundaries.
 import * as NodeDnsPromises from "node:dns/promises";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
@@ -152,7 +152,13 @@ const awaitPublicDns = (hostname: string) =>
           return resolver.resolve4(hostname);
         },
         catch: (cause) => new PhoneRunError({ reason: "tunnel-failed", detail: String(cause) }),
-      }).pipe(Effect.retry(Schedule.spaced(Duration.seconds(1)))),
+      }).pipe(
+        Effect.retry(
+          Schedule.spaced(Duration.seconds(1)).pipe(
+            Schedule.upTo({ duration: Duration.minutes(2) }),
+          ),
+        ),
+      ),
     { concurrency: "unbounded", discard: true },
   );
 

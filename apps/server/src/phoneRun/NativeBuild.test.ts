@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Fetches from the artifact server over Node HTTP.
+// oxlint-disable effecttsgo/node-builtin-import -- Fetches from the artifact server over Node HTTP.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 

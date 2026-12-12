@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The fixture stands in for Metro's Node HTTP server.
+// oxlint-disable effecttsgo/node-builtin-import -- The fixture stands in for Metro's Node HTTP server.
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 

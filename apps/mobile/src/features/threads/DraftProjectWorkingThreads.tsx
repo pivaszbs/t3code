@@ -5,7 +5,7 @@ import {
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, Text as RNText, View } from "react-native";
 
@@ -29,8 +29,8 @@ import { threadHasUnseenCompletion } from "./threadListV2";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 
 interface StatusVisual {
-  readonly accessibilityLabel: string;
-  readonly fallbackLabel: string;
+  readonly accessibilityLabel: string | Msg;
+  readonly fallbackLabel: string | Msg;
   readonly icon: AppSymbolName;
   readonly textClassName: string;
   readonly iconTintClassName: string;
@@ -78,6 +78,13 @@ const DRAFT_PROJECT_WORKING_STATUS_VISUALS: Record<DraftProjectWorkingStatus, St
     icon: "person.crop.circle",
     textClassName: "text-adaptive-fuchsia-600-300",
     iconTintClassName: "accent-adaptive-fuchsia-600-300",
+  },
+  preparing: {
+    accessibilityLabel: msg({ context: "thread status" })`Starting`,
+    fallbackLabel: msg({ context: "thread status" })`Starting`,
+    icon: "circle.dashed",
+    textClassName: "text-adaptive-sky-600-400",
+    iconTintClassName: "accent-adaptive-sky-600-400",
   },
   working: {
     accessibilityLabel: msg({ context: "thread status" })`Working`,
