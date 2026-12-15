@@ -25,7 +25,7 @@ import {
   type DraftProjectWorkingStatus,
   type ProjectScopeWorkingSummary,
 } from "./draft-project-activity";
-import { threadHasUnseenCompletion } from "./threadListV2";
+import { threadHasUnseenCompletion } from "./threadList";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 
 interface StatusVisual {
@@ -69,6 +69,17 @@ const DRAFT_PROJECT_WORKING_STATUS_VISUALS: Record<DraftProjectWorkingStatus, St
     accessibilityLabel: msg({ context: "thread status" })`Needs input`,
     fallbackLabel: msg({ context: "thread status, waiting for user input" })`Input`,
     icon: "questionmark.bubble",
+    textClassName: "text-adaptive-indigo-600-300",
+    iconTintClassName: "accent-adaptive-indigo-600-300",
+  },
+  action: {
+    accessibilityLabel: msg({
+      context: "thread status, the agent waits until the user does something outside the thread",
+    })`Needs you`,
+    fallbackLabel: msg({
+      context: "thread status, the agent waits until the user does something outside the thread",
+    })`Needs you`,
+    icon: "person.crop.circle.badge.exclamationmark.fill",
     textClassName: "text-adaptive-indigo-600-300",
     iconTintClassName: "accent-adaptive-indigo-600-300",
   },

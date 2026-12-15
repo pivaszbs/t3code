@@ -8,9 +8,9 @@ import { isListedThreadLineage, type ScopedProjectRef } from "@t3tools/contracts
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";
-import { resolveThreadListV2Status, type ThreadListV2Status } from "./threadListV2";
+import { resolveThreadListStatus, type ThreadListStatus } from "./threadList";
 
-export type DraftProjectWorkingStatus = ThreadListV2Status;
+export type DraftProjectWorkingStatus = ThreadListStatus;
 
 export interface DraftProjectWorkingThread {
   readonly thread: EnvironmentThreadShell;
@@ -27,17 +27,18 @@ export const TALL_DRAFT_VIEWPORT_HEIGHT = 740;
 const STATUS_PRIORITY: Record<DraftProjectWorkingStatus, number> = {
   approval: 0,
   input: 1,
-  request: 2,
-  preparing: 3,
-  working: 4,
-  waiting: 5,
-  failed: 6,
-  limited: 7,
-  ready: 8,
+  action: 2,
+  request: 3,
+  preparing: 4,
+  working: 5,
+  waiting: 6,
+  failed: 7,
+  limited: 8,
+  ready: 9,
   // An unreachable environment says nothing about the thread's own work, so it ranks last.
-  connecting: 9,
-  reconnecting: 10,
-  offline: 11,
+  connecting: 10,
+  reconnecting: 11,
+  offline: 12,
 };
 
 function parseMs(iso: string | null | undefined): number {
@@ -70,7 +71,7 @@ export function resolveDraftProjectWorkingStatus(
   ) {
     return null;
   }
-  const status = resolveThreadListV2Status(thread);
+  const status = resolveThreadListStatus(thread);
   if ((status === "working" || status === "waiting") && !isThreadWorking(thread)) {
     return "ready";
   }
