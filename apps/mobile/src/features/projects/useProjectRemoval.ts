@@ -4,18 +4,21 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import {
+  type EnvironmentProject,
+  shellSnapshotSequence,
+} from "@t3tools/client-runtime/state/shell";
 import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useThreadShells } from "../../state/entities";
 import { readUnloadedThreadCount } from "../../state/olderSettledShelf";
 import { projectEnvironment } from "../../state/projects";
 import { readEnvironmentScope } from "../../state/session";
+import { environmentShell } from "../../state/shell";
+import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   clearComposerDraft,
@@ -34,10 +37,10 @@ export interface ConfirmRemoveProjectMembersOptions {
 }
 
 export function useProjectRemoval() {
+  const m = useMessages();
   const gt = useGT();
   const [isRemoving, setIsRemoving] = useState(false);
   const removalPending = useRef(false);
-  const threads = useThreadShells();
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
 
   const startRemoval = () => {
@@ -79,6 +82,7 @@ export function useProjectRemoval() {
     } = options;
     if (!checkRemovalAccess(members, environmentLabelById) || !startRemoval()) return;
 
+    const threads = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
     const plan = planProjectRemoval(
       {
         members: members.map((member) => ({
@@ -90,6 +94,10 @@ export function useProjectRemoval() {
         displayName,
         threads,
         unloadedThreadCount: readUnloadedThreadCount(members, threads),
+        snapshotSequence: (environmentId) =>
+          shellSnapshotSequence(
+            appAtomRegistry.get(environmentShell.stateValueAtom(environmentId)),
+          ),
       },
       m,
     );
@@ -108,7 +116,11 @@ export function useProjectRemoval() {
             if (!checkRemovalAccess([member], environmentLabelById)) return;
             const result = await deleteProject({
               environmentId: member.environmentId,
-              input: { projectId: member.id, force: true },
+              input: {
+                projectId: member.id,
+                force: true,
+                ...plan.confirmedThreads(member),
+              },
             });
             if (result._tag === "Failure") {
               if (!isAtomCommandInterrupted(result)) {
