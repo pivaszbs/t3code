@@ -47,6 +47,7 @@ import {
 } from "./voiceDestination";
 import { subscribeAppActive } from "../../lib/appState";
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
+import { whenLaunchSettled } from "../../lib/launchSettled";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -75,13 +76,19 @@ function keepScreenAwake(tag: string): () => void {
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
-/** "checking" until the first availability probe settles; re-probed on foreground. */
+/**
+ * "checking" until the first availability probe settles; re-probed on foreground. The Android
+ * probe binds Google's speech service, so it waits until the launch splash is gone.
+ */
 export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   VoiceTranscriber | null | "checking"
 >({
   label: "mobile:voice-input:transcriber",
   initial: "checking",
-  read: () => getLocalVoiceTranscriber().catch(() => null),
+  read: async () => {
+    if (Platform.OS === "android") await whenLaunchSettled();
+    return getLocalVoiceTranscriber().catch(() => null);
+  },
 }).pipe(Atom.keepAlive);
 
 export const gemmaModelsAtom = Atom.writable<ReadonlyArray<GemmaModelInfo>, void>(
