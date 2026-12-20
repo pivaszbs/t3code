@@ -491,7 +491,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
         guardBack={draftProjectWasRemoved}
       />
 
-      <ScreenContent>
+      <ScreenContent avoidsKeyboard>
         <SwipeableScrollGateProvider enabled={swipeEnabled}>
           <GestureDetector gesture={projectScrollGesture}>
             <ScrollView
