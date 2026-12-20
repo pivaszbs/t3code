@@ -761,6 +761,36 @@ it.effect("reads the project's own repository when the server inherited GIT_DIR"
   ).pipe(Effect.provide(layerTest)),
 );
 
+it.effect("starts a worktree from a branch that shares its name with a tag", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const cwd = yield* makeTmpDir();
+      const { initialBranch } = yield* initRepoWithCommit(cwd);
+      yield* git(cwd, ["switch", "-c", "release"]);
+      yield* git(cwd, ["commit", "--allow-empty", "-m", "release work"]);
+      yield* git(cwd, ["switch", initialBranch]);
+      yield* git(cwd, ["tag", "release", initialBranch]);
+      const driver = yield* GitVcsDriver.GitVcsDriver;
+      const worktreePath = path.join(yield* makeTmpDir("git-worktrees-"), "feature");
+
+      yield* driver.createWorktree({
+        cwd,
+        path: worktreePath,
+        refName: "release",
+        baseRefName: "release",
+        newRefName: "feature",
+      });
+
+      assert.equal(
+        yield* git(worktreePath, ["rev-parse", "HEAD"]),
+        yield* git(cwd, ["rev-parse", "refs/heads/release"]),
+      );
+      assert.equal(yield* driver.readBranchBase(cwd, "feature"), "release");
+    }),
+  ).pipe(Effect.provide(layerTest)),
+);
+
 it.effect.each(["an existing"] as const)(
   "follows a checkout of %s branch made outside the driver after refs were cached",
   (branch) =>
@@ -10350,6 +10380,36 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* driver.fetchRemote({ cwd, remoteName: "origin", refName: "local-only" });
         assert.isTrue(
           yield* driver.remoteBranchExists({ cwd, remoteName: "origin", refName: "unrelated" }),
+        );
+      }),
+    );
+
+    it.effect("uses the fetched commit when a local branch shadows the remote-tracking name", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-remote-");
+        yield* initRepoWithCommit(cwd);
+        yield* initRepoWithCommit(remote);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["branch", "origin/topic"]);
+        yield* git(remote, ["checkout", "-b", "topic"]);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        for (const message of ["first commit", "updated head"]) {
+          yield* git(remote, ["commit", "--allow-empty", "-m", message]);
+          yield* driver.fetchRemoteBranch({
+            cwd,
+            remoteName: "origin",
+            remoteBranch: "topic",
+            localBranch: "review",
+          });
+          assert.equal(
+            yield* git(cwd, ["rev-parse", "review"]),
+            yield* git(remote, ["rev-parse", "HEAD"]),
+          );
+        }
+        assert.equal(
+          yield* git(cwd, ["rev-parse", "--symbolic-full-name", "review@{upstream}"]),
+          "refs/remotes/origin/topic",
         );
       }),
     );
