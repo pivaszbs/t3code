@@ -13,7 +13,7 @@ import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/Fi
 import type { FilePreviewItem } from "../../components/ui/FilePreviewModal.types";
 import { PresentationSource } from "../../components/ui/NativePresentation";
 import { I18nProvider } from "../../i18n/I18nProvider";
-import { assetImageCacheKey } from "../../lib/assetImageSource";
+import { assetImageCacheKey } from "@t3tools/client-runtime/state/asset-image-cache-key";
 import { filePreviewSourceIdentifier } from "../../lib/filePreviewGallery";
 import { useAssetUrlState } from "../../state/assets";
 import { environmentThreadDetails } from "../../state/threads";
