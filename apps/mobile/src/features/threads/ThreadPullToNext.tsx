@@ -7,6 +7,12 @@ import { I18nProvider } from "../../i18n/I18nProvider";
 import { Option } from "effect";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { useNavigation, useRoute } from "@react-navigation/native";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  type EnvironmentThreadState,
+} from "@t3tools/client-runtime/state/threads";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Haptics from "expo-haptics";
 import {
   createContext,
@@ -43,11 +49,26 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { EnvironmentId, isProviderNativeSubagentThread, ThreadId } from "@t3tools/contracts";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects, useVisibleThreadShells } from "../../state/entities";
-import {
-  environmentThreads,
-  startOpeningEnvironmentThread,
-  useEnvironmentThread,
-} from "../../state/threads";
+import { environmentThreads, startOpeningEnvironmentThread } from "../../state/threads";
+
+const EMPTY_THREAD_STATE_ATOM = Atom.make(AsyncResult.success(EMPTY_ENVIRONMENT_THREAD_STATE)).pipe(
+  Atom.withLabel("mobile-pull-to-next-thread:empty"),
+);
+
+function useEnvironmentThread(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): EnvironmentThreadState {
+  const result = useAtomValue(
+    environmentId !== null && threadId !== null
+      ? environmentThreads.stateAtom(environmentId, threadId)
+      : EMPTY_THREAD_STATE_ATOM,
+  );
+  return AsyncResult.getOrElse(
+    result,
+    () => EMPTY_ENVIRONMENT_THREAD_STATE,
+  ) as EnvironmentThreadState;
+}
 
 /** Points the feed is dragged past its end; ThreadFeed writes it from iOS bounce scroll events. */
 export const threadFeedOverscroll = makeMutable(0);

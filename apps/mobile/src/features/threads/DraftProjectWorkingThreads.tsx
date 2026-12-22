@@ -25,7 +25,7 @@ import {
   type DraftProjectWorkingStatus,
   type ProjectScopeWorkingSummary,
 } from "./draft-project-activity";
-import { threadHasUnseenCompletion } from "./threadList";
+import { hasUnseenCompletion as threadHasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 
 interface StatusVisual {

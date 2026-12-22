@@ -8,7 +8,10 @@ import { isListedThreadLineage, type ScopedProjectRef } from "@t3tools/contracts
 
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import type { HomeProjectScope } from "../home/homeThreadList";
-import { resolveThreadListStatus, type ThreadListStatus } from "./threadList";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 
 export type DraftProjectWorkingStatus = ThreadListStatus;
 
