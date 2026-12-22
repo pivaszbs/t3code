@@ -41,6 +41,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { useNavigationThreadShells, useProjects, useServerConfigs } from "../../state/entities";
+import { readNewThreadProject } from "../../state/new-thread-project";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -420,7 +421,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
 
   function chooseProject(project: EnvironmentProject): void {
     cancelPendingScratch();
-    void selectProject(project);
+    void selectProject(readNewThreadProject(project));
   }
 
   async function startScratch(): Promise<void> {
