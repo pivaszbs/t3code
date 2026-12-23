@@ -4,7 +4,8 @@ import {
   resolveThreadWorkingStartedAt,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, Text as RNText, View } from "react-native";

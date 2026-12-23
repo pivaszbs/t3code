@@ -1,5 +1,6 @@
-import type { EnvironmentId, PhoneRunBuild, PhoneRunTarget } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PhoneRunBuild, PhoneRunTarget } from "@t3tools/contracts/phoneRun";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 import { Linking, Platform } from "react-native";
 

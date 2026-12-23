@@ -4,7 +4,7 @@ import { useThreadListNow } from "./use-thread-list-now";
 import { useGT } from "gt-react-native";
 
 import { I18nProvider } from "../../i18n/I18nProvider";
-import { Option } from "effect";
+import * as Option from "effect/Option";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
@@ -12,7 +12,8 @@ import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
 } from "@t3tools/client-runtime/state/threads";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Haptics from "expo-haptics";
 import {
   createContext,
@@ -46,7 +47,8 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { EnvironmentId, isProviderNativeSubagentThread, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects, useVisibleThreadShells } from "../../state/entities";
 import { environmentThreads, startOpeningEnvironmentThread } from "../../state/threads";

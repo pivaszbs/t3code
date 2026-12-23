@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 
-import { PhoneRunError, type PhoneRunPlatform } from "@t3tools/contracts";
+import { PhoneRunError, type PhoneRunPlatform } from "@t3tools/contracts/phoneRun";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

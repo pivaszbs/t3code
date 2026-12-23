@@ -1,4 +1,4 @@
-import type { PhoneRunTarget } from "@t3tools/contracts";
+import type { PhoneRunTarget } from "@t3tools/contracts/phoneRun";
 import { msg, mSource } from "gt-react-native";
 import type { MessageResolver } from "../../i18n/messages";
 
